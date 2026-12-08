@@ -1,0 +1,6 @@
+{
+  "name": "نور الويدجت",
+  "description": "تطبيق ويدجت إسلامي شامل يعمل بدون إنترنت لمواقيت الصلاة، القرآن الكريم، الأذكار، المسبحة، والساعات الأنيقة بألوان متغيرة.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
