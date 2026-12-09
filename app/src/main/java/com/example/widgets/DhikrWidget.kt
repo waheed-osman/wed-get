@@ -43,8 +43,9 @@ class DhikrWidget : GlanceAppWidget() {
   override val sizeMode =
     SizeMode.Responsive(
       setOf(
-        DpSize(160.dp, 90.dp),
-        DpSize(260.dp, 130.dp),
+        DpSize(140.dp, 80.dp),
+        DpSize(240.dp, 120.dp),
+        DpSize(280.dp, 200.dp),
       )
     )
 
@@ -67,6 +68,7 @@ class DhikrWidget : GlanceAppWidget() {
         colors = colors,
         mainText = mainText,
         reference = refText,
+        textScale = prefs.widgetTextScale,
       )
     }
   }
@@ -77,9 +79,11 @@ private fun DhikrWidgetContent(
   colors: WidgetPaletteColors,
   mainText: String,
   reference: String,
+  textScale: Float,
 ) {
   val size = LocalSize.current
-  val isCompact = size.height < 115.dp
+  val isCompact = size.height < 110.dp || size.width < 200.dp
+  val isLarge = size.height >= 175.dp
 
   Box(
     modifier =
@@ -87,7 +91,7 @@ private fun DhikrWidgetContent(
         .cornerRadius(22.dp)
         .background(colors.background)
         .clickable(actionStartActivity<MainActivity>())
-        .padding(14.dp),
+        .padding(if (isCompact) 10.dp else 14.dp),
   ) {
     Column(
       modifier = GlanceModifier.fillMaxSize(),
@@ -102,7 +106,7 @@ private fun DhikrWidgetContent(
           style =
             TextStyle(
               color = ColorProvider(colors.accent),
-              fontSize = 12.sp,
+              fontSize = (12f * textScale).sp,
               fontWeight = FontWeight.Bold,
             ),
           modifier = GlanceModifier.defaultWeight(),
@@ -115,40 +119,47 @@ private fun DhikrWidgetContent(
               .padding(horizontal = 8.dp, vertical = 4.dp),
         ) {
           Text(
-            text = "ذكر تالي",
+            text = "تحديث",
             style =
               TextStyle(
                 color = ColorProvider(colors.onSurface),
-                fontSize = 11.sp,
+                fontSize = (11f * textScale).sp,
                 fontWeight = FontWeight.Medium,
               ),
           )
         }
       }
 
-      Spacer(GlanceModifier.height(if (isCompact) 4.dp else 8.dp))
+      Spacer(GlanceModifier.height(if (isCompact) 4.dp else 10.dp))
+
+      val bodySize =
+        (when {
+          isCompact -> 13f
+          isLarge -> 19f
+          else -> 16f
+        }) * textScale
 
       Text(
         text = mainText,
         style =
           TextStyle(
             color = ColorProvider(colors.onSurface),
-            fontSize = if (isCompact) 14.sp else 16.sp,
+            fontSize = bodySize.sp,
             fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center,
           ),
         modifier = GlanceModifier.fillMaxWidth(),
-        maxLines = if (isCompact) 2 else 3,
+        maxLines = if (isCompact) 2 else if (isLarge) 5 else 3,
       )
 
-      Spacer(GlanceModifier.height(4.dp))
+      Spacer(GlanceModifier.height(if (isLarge) 8.dp else 4.dp))
 
       Text(
         text = reference,
         style =
           TextStyle(
             color = ColorProvider(colors.mutedText),
-            fontSize = 11.sp,
+            fontSize = (11f * textScale).sp,
             textAlign = TextAlign.Center,
           ),
         modifier = GlanceModifier.fillMaxWidth(),

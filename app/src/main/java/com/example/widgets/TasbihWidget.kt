@@ -46,6 +46,7 @@ class TasbihWidget : GlanceAppWidget() {
       setOf(
         DpSize(110.dp, 110.dp),
         DpSize(220.dp, 110.dp),
+        DpSize(280.dp, 190.dp),
       )
     )
 
@@ -67,6 +68,7 @@ class TasbihWidget : GlanceAppWidget() {
         count = prefs.tasbihCount,
         target = prefs.tasbihTarget,
         lifetime = prefs.tasbihTotalLifetime,
+        textScale = prefs.widgetTextScale,
       )
     }
   }
@@ -79,8 +81,10 @@ private fun TasbihWidgetContent(
   count: Int,
   target: Int,
   lifetime: Long,
+  textScale: Float,
 ) {
   val size = LocalSize.current
+  val isLarge = size.height >= 175.dp
   val isWide = size.width >= 200.dp
 
   Box(
@@ -90,105 +94,173 @@ private fun TasbihWidgetContent(
         .background(colors.background)
         .padding(12.dp),
   ) {
-    if (isWide) {
-      Row(
-        modifier = GlanceModifier.fillMaxSize(),
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
+    when {
+      isLarge -> {
         Column(
-          modifier = GlanceModifier.defaultWeight().clickable(actionStartActivity<MainActivity>()),
+          modifier = GlanceModifier.fillMaxSize(),
+          horizontalAlignment = Alignment.CenterHorizontally,
+          verticalAlignment = Alignment.CenterVertically,
         ) {
           Text(
             text = phraseText,
             style =
               TextStyle(
                 color = ColorProvider(colors.onSurface),
-                fontSize = 14.sp,
+                fontSize = (17f * textScale).sp,
                 fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
               ),
             maxLines = 2,
           )
-          Spacer(GlanceModifier.height(4.dp))
+          Spacer(GlanceModifier.height(6.dp))
           Text(
             text = "الإجمالي: $lifetime",
-            style = TextStyle(color = ColorProvider(colors.mutedText), fontSize = 11.sp),
+            style = TextStyle(color = ColorProvider(colors.mutedText), fontSize = (12f * textScale).sp),
           )
-          Spacer(GlanceModifier.height(6.dp))
+          Spacer(GlanceModifier.height(10.dp))
           Box(
             modifier =
-              GlanceModifier.cornerRadius(8.dp)
+              GlanceModifier.fillMaxWidth()
+                .cornerRadius(18.dp)
+                .background(colors.highlightContainer)
+                .clickable(actionRunCallback<IncrementTasbihWidgetAction>())
+                .padding(vertical = 16.dp),
+            contentAlignment = Alignment.Center,
+          ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+              Text(
+                text = "$count / $target",
+                style =
+                  TextStyle(
+                    color = ColorProvider(colors.onHighlight),
+                    fontSize = (28f * textScale).sp,
+                    fontWeight = FontWeight.Bold,
+                  ),
+              )
+              Text(
+                text = "اضغط للتسبيح",
+                style = TextStyle(color = ColorProvider(colors.onHighlight), fontSize = (12f * textScale).sp),
+              )
+            }
+          }
+          Spacer(GlanceModifier.height(8.dp))
+          Box(
+            modifier =
+              GlanceModifier.cornerRadius(10.dp)
                 .background(colors.secondarySurface)
                 .clickable(actionRunCallback<ResetTasbihWidgetAction>())
-                .padding(horizontal = 8.dp, vertical = 4.dp),
+                .padding(horizontal = 14.dp, vertical = 6.dp),
           ) {
             Text(
-              text = "تصفير",
-              style = TextStyle(color = ColorProvider(colors.mutedText), fontSize = 11.sp),
-            )
-          }
-        }
-
-        Spacer(GlanceModifier.width(8.dp))
-
-        Box(
-          modifier =
-            GlanceModifier.cornerRadius(18.dp)
-              .background(colors.highlightContainer)
-              .clickable(actionRunCallback<IncrementTasbihWidgetAction>())
-              .padding(horizontal = 18.dp, vertical = 14.dp),
-          contentAlignment = Alignment.Center,
-        ) {
-          Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-              text = "$count",
-              style =
-                TextStyle(
-                  color = ColorProvider(colors.onHighlight),
-                  fontSize = 24.sp,
-                  fontWeight = FontWeight.Bold,
-                ),
-            )
-            Text(
-              text = "/ $target",
-              style = TextStyle(color = ColorProvider(colors.onHighlight), fontSize = 11.sp),
+              text = "تصفير العداد",
+              style = TextStyle(color = ColorProvider(colors.mutedText), fontSize = (11f * textScale).sp),
             )
           }
         }
       }
-    } else {
-      Column(
-        modifier =
-          GlanceModifier.fillMaxSize()
-            .clickable(actionRunCallback<IncrementTasbihWidgetAction>()),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        Text(
-          text = phraseText,
-          style =
-            TextStyle(
-              color = ColorProvider(colors.accent),
-              fontSize = 11.sp,
-              fontWeight = FontWeight.Bold,
-              textAlign = TextAlign.Center,
-            ),
-          maxLines = 1,
-        )
-        Spacer(GlanceModifier.height(4.dp))
-        Text(
-          text = "$count",
-          style =
-            TextStyle(
-              color = ColorProvider(colors.onSurface),
-              fontSize = 28.sp,
-              fontWeight = FontWeight.Bold,
-            ),
-        )
-        Text(
-          text = "من $target • اضغط للتسبيح",
-          style = TextStyle(color = ColorProvider(colors.mutedText), fontSize = 10.sp),
-          maxLines = 1,
-        )
+
+      isWide -> {
+        Row(
+          modifier = GlanceModifier.fillMaxSize(),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Column(
+            modifier = GlanceModifier.defaultWeight().clickable(actionStartActivity<MainActivity>()),
+          ) {
+            Text(
+              text = phraseText,
+              style =
+                TextStyle(
+                  color = ColorProvider(colors.onSurface),
+                  fontSize = (14f * textScale).sp,
+                  fontWeight = FontWeight.Bold,
+                ),
+              maxLines = 2,
+            )
+            Spacer(GlanceModifier.height(4.dp))
+            Text(
+              text = "الإجمالي: $lifetime",
+              style = TextStyle(color = ColorProvider(colors.mutedText), fontSize = (11f * textScale).sp),
+            )
+            Spacer(GlanceModifier.height(6.dp))
+            Box(
+              modifier =
+                GlanceModifier.cornerRadius(8.dp)
+                  .background(colors.secondarySurface)
+                  .clickable(actionRunCallback<ResetTasbihWidgetAction>())
+                  .padding(horizontal = 8.dp, vertical = 4.dp),
+            ) {
+              Text(
+                text = "تصفير",
+                style = TextStyle(color = ColorProvider(colors.mutedText), fontSize = (11f * textScale).sp),
+              )
+            }
+          }
+
+          Spacer(GlanceModifier.width(8.dp))
+
+          Box(
+            modifier =
+              GlanceModifier.cornerRadius(18.dp)
+                .background(colors.highlightContainer)
+                .clickable(actionRunCallback<IncrementTasbihWidgetAction>())
+                .padding(horizontal = 18.dp, vertical = 14.dp),
+            contentAlignment = Alignment.Center,
+          ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+              Text(
+                text = "$count",
+                style =
+                  TextStyle(
+                    color = ColorProvider(colors.onHighlight),
+                    fontSize = (24f * textScale).sp,
+                    fontWeight = FontWeight.Bold,
+                  ),
+              )
+              Text(
+                text = "/ $target",
+                style = TextStyle(color = ColorProvider(colors.onHighlight), fontSize = (11f * textScale).sp),
+              )
+            }
+          }
+        }
+      }
+
+      else -> {
+        Column(
+          modifier =
+            GlanceModifier.fillMaxSize()
+              .clickable(actionRunCallback<IncrementTasbihWidgetAction>()),
+          horizontalAlignment = Alignment.CenterHorizontally,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Text(
+            text = phraseText,
+            style =
+              TextStyle(
+                color = ColorProvider(colors.accent),
+                fontSize = (11f * textScale).sp,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+              ),
+            maxLines = 1,
+          )
+          Spacer(GlanceModifier.height(4.dp))
+          Text(
+            text = "$count",
+            style =
+              TextStyle(
+                color = ColorProvider(colors.onSurface),
+                fontSize = (28f * textScale).sp,
+                fontWeight = FontWeight.Bold,
+              ),
+          )
+          Text(
+            text = "من $target • اضغط للتسبيح",
+            style = TextStyle(color = ColorProvider(colors.mutedText), fontSize = (10f * textScale).sp),
+            maxLines = 1,
+          )
+        }
       }
     }
   }

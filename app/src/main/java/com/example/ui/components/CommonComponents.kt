@@ -16,6 +16,7 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -27,6 +28,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -36,8 +38,14 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.NightsStay
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material.icons.filled.ZoomIn
+import androidx.compose.material.icons.filled.ZoomOut
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.FilledTonalIconButton
@@ -50,6 +58,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -61,9 +70,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -71,6 +83,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.AdhkarRepository
 import com.example.data.AppThemePalette
 import com.example.data.FloatingClockStyle
+import com.example.data.FloatingWidgetKind
 import com.example.data.ThemeMode
 import com.example.ui.NoorUiState
 import com.example.ui.theme.AmiriFontFamily
@@ -275,64 +288,273 @@ fun AnalogIslamicClockCanvas(
 fun FloatingMiniClockPill(
   uiState: NoorUiState,
   onOpenStandBy: () -> Unit,
+  onCycleKind: () -> Unit,
+  onChangeScale: (Float) -> Unit,
+  onIncrementTasbih: () -> Unit,
+  onCycleDhikr: () -> Unit,
   onDismiss: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  var offsetX by remember { mutableFloatStateOf(24f) }
-  var offsetY by remember { mutableFloatStateOf(160f) }
-  val clockFormatter = remember { DateTimeFormatter.ofPattern("hh:mm:ss a") }
+  val density = LocalDensity.current
   val noorColors = LocalNoorColors.current
+  val scale = uiState.prefs.floatingWidgetScale.coerceIn(0.8f, 1.35f)
+  val kind = uiState.prefs.floatingWidgetKind
 
-  Surface(
-    modifier =
-      modifier
-        .offset { IntOffset(offsetX.roundToInt(), offsetY.roundToInt()) }
-        .pointerInput(Unit) {
-          detectDragGestures { change, dragAmount ->
-            change.consume()
-            offsetX += dragAmount.x
-            offsetY += dragAmount.y
+  val clockFormatter = remember { DateTimeFormatter.ofPattern("hh:mm:ss a") }
+  val nextTimeFormatter = remember { DateTimeFormatter.ofPattern("hh:mm a") }
+
+  val dhikrFallback =
+    AdhkarRepository.widgetShortAdhkar[
+      uiState.prefs.widgetDhikrIndex.coerceIn(0, AdhkarRepository.widgetShortAdhkar.lastIndex)
+    ]
+  val dhikrText = uiState.prefs.widgetPinnedAyahText ?: dhikrFallback.first
+
+  BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+    val maxWidthPx = with(density) { maxWidth.toPx() }
+    val maxHeightPx = with(density) { maxHeight.toPx() }
+    var pillWidthPx by remember { mutableIntStateOf(0) }
+    var pillHeightPx by remember { mutableIntStateOf(0) }
+    var offsetX by remember { mutableFloatStateOf(24f) }
+    var offsetY by remember { mutableFloatStateOf(160f) }
+
+    val maxX = (maxWidthPx - pillWidthPx - 12f).coerceAtLeast(12f)
+    val maxY = (maxHeightPx - pillHeightPx - 12f).coerceAtLeast(12f)
+
+    Surface(
+      modifier =
+        Modifier.offset {
+          IntOffset(
+            offsetX.coerceIn(12f, maxX).roundToInt(),
+            offsetY.coerceIn(12f, maxY).roundToInt(),
+          )
+        }
+          .onSizeChanged {
+            pillWidthPx = it.width
+            pillHeightPx = it.height
+          }
+          .widthIn(min = (185 * scale).dp, max = (290 * scale).dp)
+          .pointerInput(maxX, maxY) {
+            detectDragGestures { change, dragAmount ->
+              change.consume()
+              offsetX = (offsetX + dragAmount.x).coerceIn(12f, maxX)
+              offsetY = (offsetY + dragAmount.y).coerceIn(12f, maxY)
+            }
+          }
+          .testTag("floating_mini_clock_pill"),
+      shape = RoundedCornerShape((24 * scale).dp),
+      color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.95f),
+      shadowElevation = 12.dp,
+      border = BorderStroke(1.5.dp, noorColors.accentGold.copy(alpha = 0.75f)),
+      onClick = {
+        when (kind) {
+          FloatingWidgetKind.TASBIH -> onIncrementTasbih()
+          FloatingWidgetKind.DHIKR -> onCycleDhikr()
+          else -> onOpenStandBy()
+        }
+      },
+    ) {
+      Column(
+        modifier = Modifier.padding(horizontal = (12 * scale).dp, vertical = (9 * scale).dp),
+        verticalArrangement = Arrangement.spacedBy((4 * scale).dp),
+      ) {
+        // Top mini control strip (switch widget mode, resize -, resize +, close)
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            modifier =
+              Modifier.clip(RoundedCornerShape(10.dp))
+                .clickable(onClick = onCycleKind)
+                .padding(horizontal = 4.dp, vertical = 2.dp)
+                .testTag("floating_widget_cycle_kind"),
+          ) {
+            Icon(
+              imageVector = Icons.Default.SwapHoriz,
+              contentDescription = "تبديل نوع الودجت العائم",
+              tint = noorColors.accentGold,
+              modifier = Modifier.size((15 * scale).dp),
+            )
+            Text(
+              text = kind.arabicName,
+              fontSize = (11 * scale).sp,
+              fontWeight = FontWeight.Bold,
+              color = noorColors.accentGold,
+            )
+          }
+
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+          ) {
+            IconButton(
+              onClick = { onChangeScale((scale - 0.1f).coerceAtLeast(0.8f)) },
+              modifier = Modifier.size(26.dp).testTag("floating_widget_shrink"),
+            ) {
+              Icon(
+                imageVector = Icons.Default.ZoomOut,
+                contentDescription = "تصغير الودجت العائم",
+                modifier = Modifier.size(15.dp),
+              )
+            }
+            IconButton(
+              onClick = { onChangeScale((scale + 0.1f).coerceAtMost(1.35f)) },
+              modifier = Modifier.size(26.dp).testTag("floating_widget_grow"),
+            ) {
+              Icon(
+                imageVector = Icons.Default.ZoomIn,
+                contentDescription = "تكبير الودجت العائم",
+                modifier = Modifier.size(15.dp),
+              )
+            }
+            IconButton(
+              onClick = onDismiss,
+              modifier = Modifier.size(26.dp).testTag("floating_widget_dismiss"),
+            ) {
+              Icon(
+                imageVector = Icons.Default.Close,
+                contentDescription = "إخفاء الودجت العائم",
+                modifier = Modifier.size(15.dp),
+              )
+            }
           }
         }
-        .testTag("floating_mini_clock_pill"),
-    shape = RoundedCornerShape(28.dp),
-    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.94f),
-    shadowElevation = 10.dp,
-    border = BorderStroke(1.5.dp, noorColors.accentGold.copy(alpha = 0.7f)),
-    onClick = onOpenStandBy,
-  ) {
-    Row(
-      modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-      Icon(
-        imageVector = Icons.Default.Schedule,
-        contentDescription = "الساعة العائمة",
-        tint = noorColors.accentGold,
-        modifier = Modifier.size(20.dp),
-      )
-      Column {
-        Text(
-          text = uiState.now.format(clockFormatter),
-          style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-          color = MaterialTheme.colorScheme.onPrimaryContainer,
-        )
-        Text(
-          text = "${uiState.nextPrayer?.type?.arabicName ?: ""} • ${uiState.countdownText}",
-          style = MaterialTheme.typography.labelMedium,
-          color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
-        )
-      }
-      IconButton(
-        onClick = onDismiss,
-        modifier = Modifier.size(28.dp),
-      ) {
-        Icon(
-          imageVector = Icons.Default.Close,
-          contentDescription = "إخفاء الساعة العائمة",
-          modifier = Modifier.size(16.dp),
-        )
+
+        // Body per floating widget kind
+        when (kind) {
+          FloatingWidgetKind.CLOCK -> {
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              Icon(
+                imageVector = Icons.Default.Schedule,
+                contentDescription = null,
+                tint = noorColors.accentGold,
+                modifier = Modifier.size((20 * scale).dp),
+              )
+              Column {
+                Text(
+                  text = uiState.now.format(clockFormatter),
+                  fontSize = (16 * scale).sp,
+                  fontWeight = FontWeight.Bold,
+                  color = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+                Text(
+                  text = "${uiState.nextPrayer?.type?.arabicName ?: ""} • ${uiState.countdownText}",
+                  fontSize = (11 * scale).sp,
+                  color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+                )
+              }
+            }
+          }
+
+          FloatingWidgetKind.PRAYER -> {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Column {
+                Text(
+                  text = "${uiState.prefs.activeCityName} • ${uiState.nextPrayer?.type?.arabicName ?: "--"}",
+                  fontSize = (14 * scale).sp,
+                  fontWeight = FontWeight.Bold,
+                  color = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+                Text(
+                  text = "الأذان ${uiState.nextPrayer?.time?.format(nextTimeFormatter) ?: "--:--"}",
+                  fontSize = (11 * scale).sp,
+                  color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+                )
+              }
+              Text(
+                text = uiState.countdownText,
+                fontSize = (14 * scale).sp,
+                fontWeight = FontWeight.Bold,
+                color = noorColors.accentGold,
+              )
+            }
+          }
+
+          FloatingWidgetKind.DHIKR -> {
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              Icon(
+                imageVector = Icons.Default.MenuBook,
+                contentDescription = null,
+                tint = noorColors.accentGold,
+                modifier = Modifier.size((18 * scale).dp),
+              )
+              Text(
+                text = dhikrText,
+                fontFamily = AmiriFontFamily,
+                fontSize = (14 * scale).sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.weight(1f),
+              )
+              Icon(
+                imageVector = Icons.Default.Refresh,
+                contentDescription = "تبديل الذكر",
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size((16 * scale).dp),
+              )
+            }
+          }
+
+          FloatingWidgetKind.TASBIH -> {
+            val phrase =
+              AdhkarRepository.tasbihPhrases[
+                uiState.prefs.tasbihPhraseIndex.coerceIn(0, AdhkarRepository.tasbihPhrases.lastIndex)
+              ]
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Text(
+                text = phrase.arabicText,
+                fontSize = (13 * scale).sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.weight(1f),
+              )
+              Spacer(Modifier.width(6.dp))
+              Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.primary,
+              ) {
+                Row(
+                  modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                  Icon(
+                    imageVector = Icons.Default.TouchApp,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.size((14 * scale).dp),
+                  )
+                  Text(
+                    text = "${uiState.prefs.tasbihCount}/${uiState.prefs.tasbihTarget}",
+                    fontSize = (13 * scale).sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onPrimary,
+                  )
+                }
+              }
+            }
+          }
+        }
       }
     }
   }
@@ -344,6 +566,7 @@ fun StandByFloatingClockOverlay(
   onClose: () -> Unit,
   onSelectClockStyle: (FloatingClockStyle) -> Unit,
   onSelectPalette: (AppThemePalette) -> Unit,
+  onChangeScale: (Float) -> Unit,
 ) {
   BackHandler(onBack = onClose)
 
@@ -360,6 +583,7 @@ fun StandByFloatingClockOverlay(
       label = "drift_y",
     )
 
+  val scale = uiState.prefs.floatingWidgetScale.coerceIn(0.8f, 1.35f)
   val noorColors = LocalNoorColors.current
   val timeWithSeconds = remember { DateTimeFormatter.ofPattern("hh:mm:ss") }
   val amPmFormatter = remember { DateTimeFormatter.ofPattern("a") }
@@ -407,7 +631,7 @@ fun StandByFloatingClockOverlay(
       }
     }
 
-    // Center floating clock
+    // Center floating clock scaled by floatingWidgetScale
     Column(
       modifier =
         Modifier.align(Alignment.Center)
@@ -423,26 +647,27 @@ fun StandByFloatingClockOverlay(
             border = BorderStroke(1.dp, noorColors.accentGold.copy(alpha = 0.45f)),
           ) {
             Column(
-              modifier = Modifier.padding(horizontal = 32.dp, vertical = 28.dp),
+              modifier = Modifier.padding(horizontal = (28 * scale).dp, vertical = (24 * scale).dp),
               horizontalAlignment = Alignment.CenterHorizontally,
             ) {
               Text(
                 text = "${uiState.prefs.activeCityName} • ${uiState.hijriDate.shortArabic}",
-                style = MaterialTheme.typography.bodyMedium,
+                fontSize = (14 * scale).sp,
                 color = noorColors.accentGold,
               )
               Spacer(Modifier.height(8.dp))
               Row(verticalAlignment = Alignment.Bottom) {
                 Text(
                   text = uiState.now.format(timeWithSeconds),
-                  fontSize = 54.sp,
+                  fontSize = (50 * scale).sp,
                   fontWeight = FontWeight.Bold,
                   color = Color.White,
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
                   text = uiState.now.format(amPmFormatter),
-                  style = MaterialTheme.typography.titleLarge,
+                  fontSize = (20 * scale).sp,
+                  fontWeight = FontWeight.Bold,
                   color = noorColors.accentGold,
                   modifier = Modifier.padding(bottom = 8.dp),
                 )
@@ -451,7 +676,7 @@ fun StandByFloatingClockOverlay(
               Text(
                 text =
                   "القادمة: ${uiState.nextPrayer?.type?.arabicName ?: ""} (${uiState.nextPrayer?.time?.format(nextTimeFormatter) ?: ""}) • متبقي ${uiState.countdownText}",
-                style = MaterialTheme.typography.titleMedium,
+                fontSize = (15 * scale).sp,
                 color = Color.White.copy(alpha = 0.88f),
                 textAlign = TextAlign.Center,
               )
@@ -465,18 +690,18 @@ fun StandByFloatingClockOverlay(
             dialColor = Color.White.copy(alpha = 0.09f),
             accentColor = noorColors.accentGold,
             handColor = Color.White,
-            size = 220.dp,
+            size = (210 * scale).dp,
           )
           Spacer(Modifier.height(18.dp))
           Text(
             text = uiState.hijriDate.formattedArabic,
-            style = MaterialTheme.typography.titleMedium,
+            fontSize = (16 * scale).sp,
             color = noorColors.accentGold,
           )
           Spacer(Modifier.height(6.dp))
           Text(
             text = "${uiState.nextPrayer?.type?.arabicName ?: ""} بعد ${uiState.countdownText}",
-            style = MaterialTheme.typography.bodyLarge,
+            fontSize = (15 * scale).sp,
             color = Color.White.copy(alpha = 0.9f),
           )
         }
@@ -486,25 +711,25 @@ fun StandByFloatingClockOverlay(
             imageVector = Icons.Default.NightsStay,
             contentDescription = null,
             tint = noorColors.accentGold,
-            modifier = Modifier.size(44.dp),
+            modifier = Modifier.size((42 * scale).dp),
           )
           Spacer(Modifier.height(12.dp))
           Text(
             text = uiState.now.format(timeWithSeconds),
-            fontSize = 58.sp,
+            fontSize = (52 * scale).sp,
             fontWeight = FontWeight.Light,
             color = Color.White,
           )
           Text(
             text = uiState.hijriDate.formattedArabic,
-            style = MaterialTheme.typography.bodyLarge,
+            fontSize = (15 * scale).sp,
             color = Color.White.copy(alpha = 0.75f),
           )
           Spacer(Modifier.height(16.dp))
           Text(
             text = dhikrPair.first,
             fontFamily = AmiriFontFamily,
-            fontSize = 22.sp,
+            fontSize = (21 * scale).sp,
             color = noorColors.accentGold,
             textAlign = TextAlign.Center,
           )
@@ -517,25 +742,26 @@ fun StandByFloatingClockOverlay(
             border = BorderStroke(1.dp, noorColors.accentGold.copy(alpha = 0.5f)),
           ) {
             Column(
-              modifier = Modifier.padding(28.dp),
+              modifier = Modifier.padding((26 * scale).dp),
               horizontalAlignment = Alignment.CenterHorizontally,
             ) {
               Text(
                 text = "العد التنازلي لصلاة ${uiState.nextPrayer?.type?.arabicName ?: ""}",
-                style = MaterialTheme.typography.titleLarge,
+                fontSize = (19 * scale).sp,
+                fontWeight = FontWeight.Bold,
                 color = noorColors.accentGold,
               )
               Spacer(Modifier.height(10.dp))
               Text(
                 text = uiState.countdownText,
-                fontSize = 52.sp,
+                fontSize = (48 * scale).sp,
                 fontWeight = FontWeight.Bold,
                 color = Color.White,
               )
               Spacer(Modifier.height(6.dp))
               Text(
                 text = "الساعة الآن ${uiState.now.format(nextTimeFormatter)} • ${uiState.prefs.activeCityName}",
-                style = MaterialTheme.typography.bodyMedium,
+                fontSize = (14 * scale).sp,
                 color = Color.White.copy(alpha = 0.8f),
               )
             }
@@ -544,25 +770,38 @@ fun StandByFloatingClockOverlay(
       }
     }
 
-    // Bottom palette dots inside StandBy mode
-    Row(
+    // Bottom palette dots & scale controls inside StandBy mode
+    Column(
       modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp),
-      horizontalArrangement = Arrangement.spacedBy(12.dp),
+      horizontalAlignment = Alignment.CenterHorizontally,
+      verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-      AppThemePalette.entries.forEach { palette ->
-        val selected = uiState.prefs.palette == palette
-        Box(
-          modifier =
-            Modifier.size(32.dp)
-              .clip(CircleShape)
-              .background(palettePreviewColor(palette))
-              .border(
-                width = if (selected) 2.5.dp else 1.dp,
-                color = if (selected) Color.White else Color.White.copy(alpha = 0.4f),
-                shape = CircleShape,
-              )
-              .clickable { onSelectPalette(palette) },
-        )
+      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf("صغير" to 0.85f, "متوسط" to 1.0f, "كبير" to 1.25f).forEach { (label, presetScale) ->
+          FilterChip(
+            selected = kotlin.math.abs(scale - presetScale) < 0.08f,
+            onClick = { onChangeScale(presetScale) },
+            label = { Text(label, style = MaterialTheme.typography.labelMedium) },
+          )
+        }
+      }
+
+      Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        AppThemePalette.entries.forEach { palette ->
+          val selected = uiState.prefs.palette == palette
+          Box(
+            modifier =
+              Modifier.size(32.dp)
+                .clip(CircleShape)
+                .background(palettePreviewColor(palette))
+                .border(
+                  width = if (selected) 2.5.dp else 1.dp,
+                  color = if (selected) Color.White else Color.White.copy(alpha = 0.4f),
+                  shape = CircleShape,
+                )
+                .clickable { onSelectPalette(palette) },
+          )
+        }
       }
     }
   }

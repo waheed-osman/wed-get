@@ -192,11 +192,14 @@ private fun NoorRootScreen(viewModel: NoorViewModel) {
                 onSelectPalette = viewModel::setPalette,
                 onCycleThemeMode = cycleThemeMode,
                 onSelectWidgetSize = viewModel::setWidgetSizePreview,
+                onWidgetTextScaleChange = viewModel::setWidgetTextScale,
                 onPinHomeWidget = viewModel::requestPinHomeWidget,
                 onCycleWidgetDhikr = viewModel::cycleWidgetDhikr,
                 onIncrementTasbih = viewModel::incrementTasbih,
                 onSelectClockStyle = viewModel::setFloatingClockStyle,
                 onToggleFloatingMiniClock = viewModel::toggleFloatingMiniClock,
+                onSelectFloatingKind = viewModel::setFloatingWidgetKind,
+                onFloatingScaleChange = viewModel::setFloatingWidgetScale,
                 onOpenStandByClock = { viewModel.setStandByClockOpen(true) },
               )
           }
@@ -205,6 +208,10 @@ private fun NoorRootScreen(viewModel: NoorViewModel) {
             FloatingMiniClockPill(
               uiState = uiState,
               onOpenStandBy = { viewModel.setStandByClockOpen(true) },
+              onCycleKind = viewModel::cycleFloatingWidgetKind,
+              onChangeScale = viewModel::setFloatingWidgetScale,
+              onIncrementTasbih = viewModel::incrementTasbih,
+              onCycleDhikr = viewModel::cycleWidgetDhikr,
               onDismiss = viewModel::toggleFloatingMiniClock,
             )
           }
@@ -222,6 +229,7 @@ private fun NoorRootScreen(viewModel: NoorViewModel) {
         onClose = { viewModel.setStandByClockOpen(false) },
         onSelectClockStyle = viewModel::setFloatingClockStyle,
         onSelectPalette = viewModel::setPalette,
+        onChangeScale = viewModel::setFloatingWidgetScale,
       )
     }
   }

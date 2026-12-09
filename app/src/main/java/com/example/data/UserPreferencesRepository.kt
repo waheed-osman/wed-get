@@ -48,6 +48,13 @@ enum class WidgetSizePreset(val arabicLabel: String, val dimensionsLabel: String
   LARGE("كبير شامل", "4×4"),
 }
 
+enum class FloatingWidgetKind(val arabicName: String) {
+  CLOCK("ساعة عائمة"),
+  PRAYER("ويدجت الصلاة"),
+  DHIKR("ويدجت الذكر"),
+  TASBIH("مسبحة عائمة"),
+}
+
 data class UserPreferencesState(
   val palette: AppThemePalette = AppThemePalette.ANDALUSIAN_EMERALD,
   val themeMode: ThemeMode = ThemeMode.SYSTEM,
@@ -72,7 +79,10 @@ data class UserPreferencesState(
   val widgetPinnedAyahText: String? = null,
   val widgetPinnedAyahRef: String? = null,
   val widgetSizePreview: WidgetSizePreset = WidgetSizePreset.MEDIUM,
+  val widgetTextScale: Float = 1.0f,
   val floatingClockStyle: FloatingClockStyle = FloatingClockStyle.DIGITAL_GLASS,
+  val floatingWidgetKind: FloatingWidgetKind = FloatingWidgetKind.CLOCK,
+  val floatingWidgetScale: Float = 1.0f,
   val quranFontSizeSp: Float = 22f,
   val bookmarkedSurahIds: Set<Int> = emptySet(),
 ) {
@@ -130,7 +140,10 @@ class UserPreferencesRepository(private val context: Context) {
     val WIDGET_PINNED_AYAH_TEXT = stringPreferencesKey("widget_pinned_ayah_text")
     val WIDGET_PINNED_AYAH_REF = stringPreferencesKey("widget_pinned_ayah_ref")
     val WIDGET_SIZE_PREVIEW = stringPreferencesKey("widget_size_preview")
+    val WIDGET_TEXT_SCALE = floatPreferencesKey("widget_text_scale")
     val FLOATING_CLOCK_STYLE = stringPreferencesKey("floating_clock_style")
+    val FLOATING_WIDGET_KIND = stringPreferencesKey("floating_widget_kind")
+    val FLOATING_WIDGET_SCALE = floatPreferencesKey("floating_widget_scale")
     val QURAN_FONT_SIZE = floatPreferencesKey("quran_font_size")
     val BOOKMARKED_SURAHS = stringPreferencesKey("bookmarked_surahs")
   }
@@ -165,6 +178,10 @@ class UserPreferencesRepository(private val context: Context) {
       prefs[Keys.FLOATING_CLOCK_STYLE]?.let {
         runCatching { FloatingClockStyle.valueOf(it) }.getOrNull()
       } ?: FloatingClockStyle.DIGITAL_GLASS
+    val floatingKind =
+      prefs[Keys.FLOATING_WIDGET_KIND]?.let {
+        runCatching { FloatingWidgetKind.valueOf(it) }.getOrNull()
+      } ?: FloatingWidgetKind.CLOCK
 
     val bookmarks =
       prefs[Keys.BOOKMARKED_SURAHS]
@@ -197,7 +214,10 @@ class UserPreferencesRepository(private val context: Context) {
       widgetPinnedAyahText = prefs[Keys.WIDGET_PINNED_AYAH_TEXT],
       widgetPinnedAyahRef = prefs[Keys.WIDGET_PINNED_AYAH_REF],
       widgetSizePreview = sizePreview,
+      widgetTextScale = (prefs[Keys.WIDGET_TEXT_SCALE] ?: 1.0f).coerceIn(0.8f, 1.35f),
       floatingClockStyle = clockStyle,
+      floatingWidgetKind = floatingKind,
+      floatingWidgetScale = (prefs[Keys.FLOATING_WIDGET_SCALE] ?: 1.0f).coerceIn(0.8f, 1.35f),
       quranFontSizeSp = prefs[Keys.QURAN_FONT_SIZE] ?: 22f,
       bookmarkedSurahIds = bookmarks,
     )
@@ -222,12 +242,21 @@ class UserPreferencesRepository(private val context: Context) {
     }
   }
 
-  suspend fun setCustomLocation(name: String, lat: Double, lng: Double, timeZoneId: String) {
+  suspend fun setCustomLocation(
+    name: String,
+    lat: Double,
+    lng: Double,
+    timeZoneId: String,
+    recommendedMethod: CalculationMethod? = null,
+  ) {
     context.noorDataStore.edit { prefs ->
       prefs[Keys.CUSTOM_CITY_NAME] = name
       prefs[Keys.CUSTOM_LAT] = lat
       prefs[Keys.CUSTOM_LNG] = lng
       prefs[Keys.CUSTOM_TZ] = timeZoneId
+      if (recommendedMethod != null) {
+        prefs[Keys.CALC_METHOD] = recommendedMethod.name
+      }
     }
   }
 
@@ -310,8 +339,20 @@ class UserPreferencesRepository(private val context: Context) {
     context.noorDataStore.edit { it[Keys.WIDGET_SIZE_PREVIEW] = preset.name }
   }
 
+  suspend fun setWidgetTextScale(scale: Float) {
+    context.noorDataStore.edit { it[Keys.WIDGET_TEXT_SCALE] = scale.coerceIn(0.8f, 1.35f) }
+  }
+
   suspend fun setFloatingClockStyle(style: FloatingClockStyle) {
     context.noorDataStore.edit { it[Keys.FLOATING_CLOCK_STYLE] = style.name }
+  }
+
+  suspend fun setFloatingWidgetKind(kind: FloatingWidgetKind) {
+    context.noorDataStore.edit { it[Keys.FLOATING_WIDGET_KIND] = kind.name }
+  }
+
+  suspend fun setFloatingWidgetScale(scale: Float) {
+    context.noorDataStore.edit { it[Keys.FLOATING_WIDGET_SCALE] = scale.coerceIn(0.8f, 1.35f) }
   }
 
   suspend fun setQuranFontSize(sizeSp: Float) {

@@ -84,6 +84,7 @@ class PrayerWidget : GlanceAppWidget() {
         schedule = schedule,
         nextPrayer = nextPrayer,
         hijri = hijri,
+        textScale = prefs.widgetTextScale,
       )
     }
   }
@@ -95,6 +96,7 @@ private fun PrayerWidgetContent(
   schedule: DailyPrayerSchedule,
   nextPrayer: PrayerTimeEntry,
   hijri: HijriDateInfo,
+  textScale: Float,
 ) {
   val size = LocalSize.current
   val timeFormatter = DateTimeFormatter.ofPattern("hh:mm a")
@@ -118,7 +120,7 @@ private fun PrayerWidgetContent(
         ) {
           Text(
             text = schedule.cityName,
-            style = TextStyle(color = ColorProvider(colors.mutedText), fontSize = 11.sp),
+            style = TextStyle(color = ColorProvider(colors.mutedText), fontSize = (11f * textScale).sp),
             maxLines = 1,
           )
           Spacer(GlanceModifier.height(2.dp))
@@ -127,7 +129,7 @@ private fun PrayerWidgetContent(
             style =
               TextStyle(
                 color = ColorProvider(colors.accent),
-                fontSize = 16.sp,
+                fontSize = (16f * textScale).sp,
                 fontWeight = FontWeight.Bold,
               ),
           )
@@ -136,7 +138,7 @@ private fun PrayerWidgetContent(
             style =
               TextStyle(
                 color = ColorProvider(colors.onSurface),
-                fontSize = 18.sp,
+                fontSize = (18f * textScale).sp,
                 fontWeight = FontWeight.Bold,
               ),
           )
@@ -153,7 +155,7 @@ private fun PrayerWidgetContent(
             Column(modifier = GlanceModifier.defaultWeight()) {
               Text(
                 text = "${schedule.cityName} • ${hijri.shortArabic}",
-                style = TextStyle(color = ColorProvider(colors.mutedText), fontSize = 11.sp),
+                style = TextStyle(color = ColorProvider(colors.mutedText), fontSize = (11f * textScale).sp),
                 maxLines = 1,
               )
               Text(
@@ -161,7 +163,7 @@ private fun PrayerWidgetContent(
                 style =
                   TextStyle(
                     color = ColorProvider(colors.accent),
-                    fontSize = 15.sp,
+                    fontSize = (15f * textScale).sp,
                     fontWeight = FontWeight.Bold,
                   ),
                 maxLines = 1,
@@ -179,7 +181,7 @@ private fun PrayerWidgetContent(
                 style =
                   TextStyle(
                     color = ColorProvider(colors.onSurface),
-                    fontSize = 11.sp,
+                    fontSize = (11f * textScale).sp,
                     fontWeight = FontWeight.Medium,
                   ),
               )
@@ -191,9 +193,9 @@ private fun PrayerWidgetContent(
           val topRow = schedule.entries.take(3)
           val bottomRow = schedule.entries.drop(3)
 
-          PrayerRowGrid(topRow, nextPrayer.type, colors, shortFormatter)
+          PrayerRowGrid(topRow, nextPrayer.type, colors, shortFormatter, textScale)
           Spacer(GlanceModifier.height(6.dp))
-          PrayerRowGrid(bottomRow, nextPrayer.type, colors, shortFormatter)
+          PrayerRowGrid(bottomRow, nextPrayer.type, colors, shortFormatter, textScale)
         }
       }
 
@@ -207,7 +209,7 @@ private fun PrayerWidgetContent(
             Column(modifier = GlanceModifier.defaultWeight()) {
               Text(
                 text = "${schedule.cityName} • ${hijri.shortArabic}",
-                style = TextStyle(color = ColorProvider(colors.mutedText), fontSize = 11.sp),
+                style = TextStyle(color = ColorProvider(colors.mutedText), fontSize = (11f * textScale).sp),
                 maxLines = 1,
               )
               Text(
@@ -215,7 +217,7 @@ private fun PrayerWidgetContent(
                 style =
                   TextStyle(
                     color = ColorProvider(colors.onSurface),
-                    fontSize = 14.sp,
+                    fontSize = (14f * textScale).sp,
                     fontWeight = FontWeight.Bold,
                   ),
               )
@@ -231,7 +233,7 @@ private fun PrayerWidgetContent(
                 style =
                   TextStyle(
                     color = ColorProvider(colors.onHighlight),
-                    fontSize = 13.sp,
+                    fontSize = (13f * textScale).sp,
                     fontWeight = FontWeight.Bold,
                   ),
               )
@@ -258,7 +260,7 @@ private fun PrayerWidgetContent(
                     style =
                       TextStyle(
                         color = ColorProvider(if (isNext) colors.onHighlight else colors.mutedText),
-                        fontSize = 10.sp,
+                        fontSize = (10f * textScale).sp,
                         textAlign = TextAlign.Center,
                       ),
                     maxLines = 1,
@@ -268,7 +270,7 @@ private fun PrayerWidgetContent(
                     style =
                       TextStyle(
                         color = ColorProvider(if (isNext) colors.onHighlight else colors.onSurface),
-                        fontSize = 11.sp,
+                        fontSize = (11f * textScale).sp,
                         fontWeight = FontWeight.Bold,
                         textAlign = TextAlign.Center,
                       ),
@@ -293,6 +295,7 @@ private fun PrayerRowGrid(
   nextType: PrayerType,
   colors: WidgetPaletteColors,
   formatter: DateTimeFormatter,
+  textScale: Float,
 ) {
   Row(modifier = GlanceModifier.fillMaxWidth()) {
     entries.forEachIndexed { idx, entry ->
@@ -311,7 +314,7 @@ private fun PrayerRowGrid(
             style =
               TextStyle(
                 color = ColorProvider(if (isNext) colors.onHighlight else colors.mutedText),
-                fontSize = 11.sp,
+                fontSize = (11f * textScale).sp,
               ),
             maxLines = 1,
           )
@@ -321,7 +324,7 @@ private fun PrayerRowGrid(
             style =
               TextStyle(
                 color = ColorProvider(if (isNext) colors.onHighlight else colors.onSurface),
-                fontSize = 13.sp,
+                fontSize = (13f * textScale).sp,
                 fontWeight = FontWeight.Bold,
               ),
             maxLines = 1,

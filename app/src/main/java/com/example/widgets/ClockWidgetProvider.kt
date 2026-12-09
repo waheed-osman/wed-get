@@ -7,6 +7,9 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
+import android.os.Bundle
+import android.util.TypedValue
+import android.view.View
 import android.widget.RemoteViews
 import com.example.MainActivity
 import com.example.R
@@ -31,6 +34,23 @@ class ClockWidgetProvider : AppWidgetProvider() {
     CoroutineScope(Dispatchers.IO).launch {
       try {
         updateWidgets(context, appWidgetManager, appWidgetIds)
+      } finally {
+        pendingResult.finish()
+      }
+    }
+  }
+
+  override fun onAppWidgetOptionsChanged(
+    context: Context,
+    appWidgetManager: AppWidgetManager,
+    appWidgetId: Int,
+    newOptions: Bundle,
+  ) {
+    super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions)
+    val pendingResult = goAsync()
+    CoroutineScope(Dispatchers.IO).launch {
+      try {
+        updateWidgets(context, appWidgetManager, intArrayOf(appWidgetId))
       } finally {
         pendingResult.finish()
       }
@@ -80,7 +100,30 @@ class ClockWidgetProvider : AppWidgetProvider() {
           PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
+      val userScale = prefs.widgetTextScale
+
       for (widgetId in appWidgetIds) {
+        val options = appWidgetManager.getAppWidgetOptions(widgetId)
+        val minWidthDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 220)
+        val minHeightDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110)
+
+        val isCompact = minWidthDp < 180 || minHeightDp < 90
+        val isLarge = minHeightDp >= 165
+
+        val clockSizeSp =
+          (when {
+            isCompact -> 24f
+            isLarge -> 44f
+            else -> 34f
+          }) * userScale
+
+        val subSizeSp =
+          (when {
+            isCompact -> 11f
+            isLarge -> 15f
+            else -> 13f
+          }) * userScale
+
         val views = RemoteViews(context.packageName, R.layout.widget_clock_layout)
         views.setInt(R.id.clock_bg_image, "setColorFilter", colors.backgroundArgb)
         views.setTextColor(R.id.clock_time, colors.textArgb)
@@ -88,11 +131,21 @@ class ClockWidgetProvider : AppWidgetProvider() {
         views.setTextColor(R.id.clock_hijri_date, colors.mutedArgb)
         views.setTextColor(R.id.clock_next_prayer, colors.accentArgb)
 
+        views.setTextViewTextSize(R.id.clock_time, TypedValue.COMPLEX_UNIT_SP, clockSizeSp)
+        views.setTextViewTextSize(R.id.clock_city_badge, TypedValue.COMPLEX_UNIT_SP, subSizeSp)
+        views.setTextViewTextSize(R.id.clock_hijri_date, TypedValue.COMPLEX_UNIT_SP, subSizeSp)
+        views.setTextViewTextSize(R.id.clock_next_prayer, TypedValue.COMPLEX_UNIT_SP, subSizeSp)
+
+        views.setViewVisibility(
+          R.id.clock_hijri_date,
+          if (minHeightDp < 80) View.GONE else View.VISIBLE,
+        )
+
         views.setTextViewText(R.id.clock_city_badge, prefs.activeCityName)
         views.setTextViewText(R.id.clock_hijri_date, hijri.formattedArabic)
         views.setTextViewText(
           R.id.clock_next_prayer,
-          "الصلاة القادمة: ${nextPrayer.type.arabicName} • ${nextPrayer.time.format(timeFormatter)}",
+          "القادمة: ${nextPrayer.type.arabicName} • ${nextPrayer.time.format(timeFormatter)}",
         )
         views.setOnClickPendingIntent(R.id.clock_widget_container, openIntent)
         appWidgetManager.updateAppWidget(widgetId, views)

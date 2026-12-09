@@ -6,10 +6,13 @@ import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
+import android.location.Geocoder
 import android.location.Location
 import android.location.LocationManager
 import android.os.Build
+import android.os.CancellationSignal
 import androidx.core.content.ContextCompat
+import androidx.core.location.LocationManagerCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.AdhkarCategory
@@ -17,6 +20,7 @@ import com.example.data.AdhkarRepository
 import com.example.data.AppThemePalette
 import com.example.data.CityCatalog
 import com.example.data.FloatingClockStyle
+import com.example.data.FloatingWidgetKind
 import com.example.data.OfflineCity
 import com.example.data.QuranRepository
 import com.example.data.QuranSurah
@@ -39,17 +43,22 @@ import com.example.widgets.PrayerWidgetReceiver
 import com.example.widgets.TasbihWidgetReceiver
 import com.example.widgets.WidgetRefresher
 import com.example.widgets.WidgetSyncWorker
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.time.Duration
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.coroutines.resume
 
 enum class MainTab(val arabicTitle: String) {
   PRAYER("الصلاة"),
@@ -81,6 +90,7 @@ data class NoorUiState(
   val quranSearchQuery: String = "",
   val isStandByClockOpen: Boolean = false,
   val isFloatingMiniClockEnabled: Boolean = false,
+  val isDetectingGps: Boolean = false,
   val statusBannerMessage: String? = null,
 )
 
@@ -182,40 +192,128 @@ class NoorViewModel(application: Application) : AndroidViewModel(application) {
   }
 
   fun detectOfflineGpsLocation() {
+    if (_uiState.value.isDetectingGps) return
     val ctx = getApplication<Application>()
     val granted =
       ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_COARSE_LOCATION) ==
         PackageManager.PERMISSION_GRANTED
     if (!granted) {
-      postMessage("يرجى السماح بصلاحية الموقع التقريبي لتحديد إحداثياتك محلياً")
+      postMessage("يرجى السماح بصلاحية الموقع لتحديد مدينتك عبر GPS")
       return
     }
     val lm = ctx.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
-    val providers = lm?.getProviders(true).orEmpty()
-    var bestLocation: Location? = null
-    for (provider in providers) {
-      val loc = runCatching { lm?.getLastKnownLocation(provider) }.getOrNull() ?: continue
-      if (bestLocation == null || loc.accuracy < bestLocation.accuracy) {
-        bestLocation = loc
-      }
-    }
-    if (bestLocation == null) {
-      postMessage("تعذر قراءة آخر موقع محفوظ — يمكنك اختيار مدينتك من القائمة")
+    if (lm == null || !LocationManagerCompat.isLocationEnabled(lm)) {
+      postMessage("خدمة الموقع (GPS) غير مفعلة في الهاتف — يرجى تفعيلها من الإعدادات")
       return
     }
-    val nearest = CityCatalog.nearestCity(bestLocation.latitude, bestLocation.longitude)
-    val tzId = ZoneId.systemDefault().id
+
     viewModelScope.launch {
-      repo.setCustomLocation(
-        name = "موقعي (${nearest.arabicName})",
-        lat = bestLocation.latitude,
-        lng = bestLocation.longitude,
-        timeZoneId = tzId,
-      )
-      WidgetRefresher.refreshAll(ctx)
-      postMessage("تم تحديد الإحداثيات محلياً دون إنترنت بالقرب من ${nearest.arabicName}")
+      _uiState.update { it.copy(isDetectingGps = true) }
+      try {
+        val location = resolveBestGpsLocation(ctx, lm)
+        if (location == null) {
+          postMessage("تعذر التقاط إشارة GPS حالياً — تأكد من تفعيل الموقع أو اختر مدينتك من القائمة")
+          return@launch
+        }
+
+        val nearest = CityCatalog.nearestCity(location.latitude, location.longitude)
+        val geocodedCity = resolveCityNameOfflineOrGeocoder(ctx, location.latitude, location.longitude)
+        val displayName = geocodedCity ?: "موقعي (${nearest.arabicName})"
+        val tzId = ZoneId.systemDefault().id
+
+        repo.setCustomLocation(
+          name = displayName,
+          lat = location.latitude,
+          lng = location.longitude,
+          timeZoneId = tzId,
+          recommendedMethod = nearest.defaultMethod,
+        )
+        WidgetRefresher.refreshAll(ctx)
+        postMessage("تم تحديد موقعك عبر GPS: $displayName")
+      } finally {
+        _uiState.update { it.copy(isDetectingGps = false) }
+      }
     }
   }
+
+  @Suppress("MissingPermission")
+  private suspend fun resolveBestGpsLocation(
+    ctx: Context,
+    lm: LocationManager,
+  ): Location? {
+    val enabledProviders = lm.getProviders(true)
+    val nowMs = System.currentTimeMillis()
+    var bestCached: Location? = null
+    for (provider in enabledProviders) {
+      val loc = runCatching { lm.getLastKnownLocation(provider) }.getOrNull() ?: continue
+      val ageMs = nowMs - loc.time
+      if (ageMs <= 15 * 60 * 1000L) {
+        if (bestCached == null || loc.accuracy < bestCached.accuracy) {
+          bestCached = loc
+        }
+      }
+    }
+    if (bestCached != null) return bestCached
+
+    val priorityOrder =
+      buildList {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && enabledProviders.contains(LocationManager.FUSED_PROVIDER)) {
+          add(LocationManager.FUSED_PROVIDER)
+        }
+        if (enabledProviders.contains(LocationManager.NETWORK_PROVIDER)) add(LocationManager.NETWORK_PROVIDER)
+        if (enabledProviders.contains(LocationManager.GPS_PROVIDER)) add(LocationManager.GPS_PROVIDER)
+        enabledProviders.filterNot { it in this }.forEach { add(it) }
+      }
+
+    for (provider in priorityOrder) {
+      val fresh =
+        withTimeoutOrNull(7000L) {
+          suspendCancellableCoroutine<Location?> { cont ->
+            val signal = CancellationSignal()
+            cont.invokeOnCancellation { signal.cancel() }
+            try {
+              LocationManagerCompat.getCurrentLocation(
+                lm,
+                provider,
+                signal,
+                ContextCompat.getMainExecutor(ctx),
+              ) { loc ->
+                if (cont.isActive) cont.resume(loc)
+              }
+            } catch (_: Throwable) {
+              if (cont.isActive) cont.resume(null)
+            }
+          }
+        }
+      if (fresh != null) return fresh
+    }
+
+    // Fallback to any older lastKnownLocation if active fix timed out
+    var fallback: Location? = null
+    for (provider in enabledProviders) {
+      val loc = runCatching { lm.getLastKnownLocation(provider) }.getOrNull() ?: continue
+      if (fallback == null || loc.time > fallback.time) {
+        fallback = loc
+      }
+    }
+    return fallback
+  }
+
+  private suspend fun resolveCityNameOfflineOrGeocoder(
+    ctx: Context,
+    lat: Double,
+    lng: Double,
+  ): String? =
+    withContext(Dispatchers.IO) {
+      if (!Geocoder.isPresent()) return@withContext null
+      runCatching {
+        val geocoder = Geocoder(ctx, Locale.forLanguageTag("ar"))
+        @Suppress("DEPRECATION")
+        val results = geocoder.getFromLocation(lat, lng, 1)
+        val addr = results?.firstOrNull()
+        addr?.locality ?: addr?.subAdminArea ?: addr?.adminArea
+      }.getOrNull()?.takeIf { it.isNotBlank() }
+    }
 
   fun setCalculationMethod(method: CalculationMethod) {
     viewModelScope.launch {
@@ -336,8 +434,29 @@ class NoorViewModel(application: Application) : AndroidViewModel(application) {
     viewModelScope.launch { repo.setWidgetSizePreview(preset) }
   }
 
+  fun setWidgetTextScale(scale: Float) {
+    viewModelScope.launch {
+      repo.setWidgetTextScale(scale)
+      WidgetRefresher.refreshAll(getApplication())
+    }
+  }
+
   fun setFloatingClockStyle(style: FloatingClockStyle) {
     viewModelScope.launch { repo.setFloatingClockStyle(style) }
+  }
+
+  fun setFloatingWidgetKind(kind: FloatingWidgetKind) {
+    viewModelScope.launch { repo.setFloatingWidgetKind(kind) }
+  }
+
+  fun cycleFloatingWidgetKind() {
+    val entries = FloatingWidgetKind.entries
+    val next = entries[(_uiState.value.prefs.floatingWidgetKind.ordinal + 1) % entries.size]
+    setFloatingWidgetKind(next)
+  }
+
+  fun setFloatingWidgetScale(scale: Float) {
+    viewModelScope.launch { repo.setFloatingWidgetScale(scale) }
   }
 
   fun setStandByClockOpen(open: Boolean) {

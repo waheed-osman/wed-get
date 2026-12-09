@@ -42,6 +42,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -178,29 +179,79 @@ fun PrayerScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
               ) {
-                Surface(
-                  onClick = { showLocationSheet = true },
-                  modifier = Modifier.testTag("city_picker_button"),
-                  shape = RoundedCornerShape(20.dp),
-                  color = Color.White.copy(alpha = 0.14f),
-                  border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
+                Row(
+                  horizontalArrangement = Arrangement.spacedBy(8.dp),
+                  verticalAlignment = Alignment.CenterVertically,
                 ) {
-                  Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                  Surface(
+                    onClick = { showLocationSheet = true },
+                    modifier = Modifier.testTag("city_picker_button"),
+                    shape = RoundedCornerShape(20.dp),
+                    color = Color.White.copy(alpha = 0.14f),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
                   ) {
-                    Icon(
-                      imageVector = Icons.Default.LocationOn,
-                      contentDescription = "تغيير المدينة",
-                      tint = noorColors.accentGold,
-                      modifier = Modifier.size(16.dp),
-                    )
-                    Text(
-                      text = uiState.prefs.activeCityName,
-                      style = MaterialTheme.typography.labelLarge,
-                      color = Color.White,
-                    )
+                    Row(
+                      modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                      verticalAlignment = Alignment.CenterVertically,
+                      horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                      Icon(
+                        imageVector = Icons.Default.LocationOn,
+                        contentDescription = "تغيير المدينة",
+                        tint = noorColors.accentGold,
+                        modifier = Modifier.size(16.dp),
+                      )
+                      Text(
+                        text = uiState.prefs.activeCityName,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = Color.White,
+                      )
+                    }
+                  }
+
+                  Surface(
+                    onClick = {
+                      if (
+                        ContextCompat.checkSelfPermission(
+                          context,
+                          Manifest.permission.ACCESS_COARSE_LOCATION,
+                        ) == PackageManager.PERMISSION_GRANTED
+                      ) {
+                        onDetectGps()
+                      } else {
+                        locationPermissionLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+                      }
+                    },
+                    modifier = Modifier.testTag("hero_gps_detect_button"),
+                    shape = RoundedCornerShape(20.dp),
+                    color = Color.White.copy(alpha = 0.14f),
+                    border = BorderStroke(1.dp, noorColors.accentGold.copy(alpha = 0.55f)),
+                  ) {
+                    Row(
+                      modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                      verticalAlignment = Alignment.CenterVertically,
+                      horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                      if (uiState.isDetectingGps) {
+                        CircularProgressIndicator(
+                          modifier = Modifier.size(14.dp),
+                          strokeWidth = 2.dp,
+                          color = noorColors.accentGold,
+                        )
+                      } else {
+                        Icon(
+                          imageVector = Icons.Default.MyLocation,
+                          contentDescription = "تحديد المدينة عبر GPS",
+                          tint = noorColors.accentGold,
+                          modifier = Modifier.size(15.dp),
+                        )
+                      }
+                      Text(
+                        text = if (uiState.isDetectingGps) "جاري التحديد..." else "GPS",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color.White,
+                      )
+                    }
                   }
                 }
 
@@ -656,14 +707,38 @@ private fun CityAndMethodSheetContent(
   ) {
     item {
       Text("تحديد الموقع وطريقة الحساب (بدون إنترنت)", style = MaterialTheme.typography.titleLarge)
+      Text(
+        text =
+          String.format(
+            java.util.Locale.US,
+            "الموقع الحالي: %s (%.3f°, %.3f°)",
+            uiState.prefs.activeCityName,
+            uiState.prefs.activeLatitude,
+            uiState.prefs.activeLongitude,
+          ),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
       Spacer(Modifier.height(8.dp))
       Button(
         onClick = onDetectGps,
-        modifier = Modifier.fillMaxWidth(),
+        enabled = !uiState.isDetectingGps,
+        modifier = Modifier.fillMaxWidth().testTag("sheet_gps_detect_button"),
       ) {
-        Icon(Icons.Default.MyLocation, contentDescription = null, modifier = Modifier.size(18.dp))
+        if (uiState.isDetectingGps) {
+          CircularProgressIndicator(
+            modifier = Modifier.size(18.dp),
+            strokeWidth = 2.dp,
+            color = MaterialTheme.colorScheme.onPrimary,
+          )
+        } else {
+          Icon(Icons.Default.MyLocation, contentDescription = null, modifier = Modifier.size(18.dp))
+        }
         Spacer(Modifier.width(8.dp))
-        Text("تحديد إحداثياتي عبر GPS الجهاز محلياً")
+        Text(
+          if (uiState.isDetectingGps) "جاري التقاط إحداثيات GPS..."
+          else "تحديد مدينتي عبر GPS تلقائياً",
+        )
       }
       Spacer(Modifier.height(10.dp))
       Text("طريقة الحساب الفلكي", style = MaterialTheme.typography.titleMedium)
