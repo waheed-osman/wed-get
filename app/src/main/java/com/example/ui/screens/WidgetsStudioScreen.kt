@@ -82,12 +82,14 @@ fun WidgetsStudioScreen(
   onToggleFloatingMiniClock: () -> Unit,
   onSelectFloatingKind: (FloatingWidgetKind) -> Unit,
   onFloatingScaleChange: (Float) -> Unit,
+  onCycleCustomPhrase: () -> Unit,
+  onOpenSettings: () -> Unit,
   onOpenStandByClock: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val noorColors = LocalNoorColors.current
   val timeFormatter = remember { DateTimeFormatter.ofPattern("hh:mm a") }
-  val shortTimeFormatter = remember { DateTimeFormatter.ofPattern("HH:mm") }
+  val shortTimeFormatter = remember { DateTimeFormatter.ofPattern("h:mm a") }
   val clockSecondsFormatter = remember { DateTimeFormatter.ofPattern("hh:mm:ss") }
 
   val dhikrFallback =
@@ -121,6 +123,7 @@ fun WidgetsStudioScreen(
           themeMode = uiState.prefs.themeMode,
           onSelectPalette = onSelectPalette,
           onCycleThemeMode = onCycleThemeMode,
+          customPrimaryArgb = uiState.prefs.customPrimaryArgb,
         )
       }
 
@@ -957,6 +960,75 @@ fun WidgetsStudioScreen(
                   )
                 }
               }
+            }
+          }
+        }
+      }
+
+      // 5. Custom User Words & Sentences Widget Live Preview
+      item {
+        val activePhrase = uiState.prefs.activeCustomPhrase
+        WidgetPreviewHostCard(
+          title = HomeWidgetKind.CUSTOM_TEXT.arabicTitle,
+          subtitle = HomeWidgetKind.CUSTOM_TEXT.subtitle,
+          onPinClick = { onPinHomeWidget(HomeWidgetKind.CUSTOM_TEXT) },
+          pinTag = "pin_widget_custom_text",
+        ) {
+          Surface(
+            modifier =
+              Modifier.then(
+                if (sizePreset == WidgetSizePreset.COMPACT) Modifier.width(215.dp)
+                else Modifier.fillMaxWidth()
+              ),
+            shape = RoundedCornerShape(22.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant,
+          ) {
+            Column(modifier = Modifier.padding(if (sizePreset == WidgetSizePreset.COMPACT) 12.dp else 16.dp)) {
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                Text(
+                  text = activePhrase.title.ifBlank { "كلماتي" },
+                  fontSize = (13f * wScale).sp,
+                  fontWeight = FontWeight.Bold,
+                  color = MaterialTheme.colorScheme.primary,
+                  maxLines = 1,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                  OutlinedButton(
+                    onClick = onCycleCustomPhrase,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                  ) {
+                    Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(15.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("تبديل", fontSize = (12f * wScale).sp)
+                  }
+                  OutlinedButton(
+                    onClick = onOpenSettings,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                    modifier = Modifier.testTag("edit_custom_phrase_shortcut"),
+                  ) {
+                    Text("تعديل", fontSize = (12f * wScale).sp)
+                  }
+                }
+              }
+              Spacer(Modifier.height(8.dp))
+              Text(
+                text = activePhrase.body,
+                fontFamily = AmiriFontFamily,
+                fontSize =
+                  (when (sizePreset) {
+                    WidgetSizePreset.COMPACT -> 15f
+                    WidgetSizePreset.MEDIUM -> 18f
+                    WidgetSizePreset.LARGE -> 22f
+                  } * wScale).sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
+                maxLines = if (sizePreset == WidgetSizePreset.COMPACT) 2 else 5,
+                overflow = TextOverflow.Ellipsis,
+              )
             }
           }
         }

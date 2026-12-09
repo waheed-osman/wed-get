@@ -13,7 +13,11 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import androidx.core.graphics.ColorUtils
 import com.example.data.AppThemePalette
 import com.example.data.ThemeMode
 
@@ -35,7 +39,10 @@ val LocalNoorColors =
     )
   }
 
-fun palettePreviewColor(palette: AppThemePalette): Color {
+fun palettePreviewColor(
+  palette: AppThemePalette,
+  customPrimaryArgb: Long = 0xFF155E63L,
+): Color {
   return when (palette) {
     AppThemePalette.ANDALUSIAN_EMERALD -> Color(0xFF0C4A3A)
     AppThemePalette.ROYAL_MIDNIGHT -> Color(0xFF16324F)
@@ -43,6 +50,7 @@ fun palettePreviewColor(palette: AppThemePalette): Color {
     AppThemePalette.TURQUOISE_PEARL -> Color(0xFF0E5A66)
     AppThemePalette.DAMASCUS_PLUM -> Color(0xFF5A2342)
     AppThemePalette.DYNAMIC_SYSTEM -> Color(0xFF4A6B5D)
+    AppThemePalette.CUSTOM_COLORS -> Color(customPrimaryArgb)
   }
 }
 
@@ -50,6 +58,9 @@ fun palettePreviewColor(palette: AppThemePalette): Color {
 fun NoorWidgetTheme(
   palette: AppThemePalette = AppThemePalette.ANDALUSIAN_EMERALD,
   themeMode: ThemeMode = ThemeMode.SYSTEM,
+  customPrimaryArgb: Long = 0xFF155E63L,
+  customAccentArgb: Long = 0xFFD4AF37L,
+  appFontScale: Float = 1.0f,
   content: @Composable () -> Unit,
 ) {
   val systemDark = isSystemInDarkTheme()
@@ -61,6 +72,9 @@ fun NoorWidgetTheme(
     }
 
   val context = LocalContext.current
+  val customPrimary = Color(customPrimaryArgb)
+  val customAccent = Color(customAccentArgb)
+
   val colorScheme: ColorScheme =
     when (palette) {
       AppThemePalette.DYNAMIC_SYSTEM -> {
@@ -75,6 +89,7 @@ fun NoorWidgetTheme(
       AppThemePalette.DESERT_AMBER -> desertScheme(isDark)
       AppThemePalette.TURQUOISE_PEARL -> turquoiseScheme(isDark)
       AppThemePalette.DAMASCUS_PLUM -> plumScheme(isDark)
+      AppThemePalette.CUSTOM_COLORS -> customColorScheme(customPrimary, customAccent, isDark)
     }
 
   val extended =
@@ -121,13 +136,92 @@ fun NoorWidgetTheme(
           heroEnd = colorScheme.primaryContainer,
           swatchPreview = colorScheme.primary,
         )
+      AppThemePalette.CUSTOM_COLORS -> {
+        val heroStart = Color(ColorUtils.blendARGB(customPrimary.toArgb(), 0xFF000000.toInt(), 0.14f))
+        val heroEnd = Color(ColorUtils.blendARGB(customPrimary.toArgb(), 0xFF000000.toInt(), 0.56f))
+        NoorExtendedColors(
+          accentGold = customAccent,
+          heroStart = heroStart,
+          heroEnd = heroEnd,
+          swatchPreview = customPrimary,
+        )
+      }
     }
 
-  CompositionLocalProvider(LocalNoorColors provides extended) {
+  val baseDensity = LocalDensity.current
+  val scaledDensity =
+    Density(
+      density = baseDensity.density,
+      fontScale = (baseDensity.fontScale * appFontScale.coerceIn(0.88f, 1.2f)),
+    )
+
+  CompositionLocalProvider(
+    LocalNoorColors provides extended,
+    LocalDensity provides scaledDensity,
+  ) {
     MaterialTheme(
       colorScheme = colorScheme,
       typography = Typography,
       content = content,
+    )
+  }
+}
+
+private fun blend(a: Color, b: Color, ratio: Float): Color =
+  Color(ColorUtils.blendARGB(a.toArgb(), b.toArgb(), ratio))
+
+private fun contrastingText(bg: Color): Color =
+  if (ColorUtils.calculateLuminance(bg.toArgb()) > 0.42) Color(0xFF101815) else Color.White
+
+private fun customColorScheme(primary: Color, accent: Color, isDark: Boolean): ColorScheme {
+  return if (isDark) {
+    val lightPrimary = blend(primary, Color.White, 0.42f)
+    val container = blend(primary, Color.Black, 0.35f)
+    val bg = blend(primary, Color(0xFF090D0C), 0.86f)
+    val surface = blend(primary, Color(0xFF111716), 0.80f)
+    val surfaceVar = blend(primary, Color(0xFF1B2422), 0.72f)
+    val lightAccent = blend(accent, Color.White, 0.25f)
+    darkColorScheme(
+      primary = lightPrimary,
+      onPrimary = contrastingText(lightPrimary),
+      primaryContainer = container,
+      onPrimaryContainer = Color(0xFFF3F6F4),
+      secondary = lightAccent,
+      onSecondary = contrastingText(lightAccent),
+      secondaryContainer = blend(accent, Color.Black, 0.55f),
+      onSecondaryContainer = Color(0xFFFAF6EE),
+      tertiary = lightAccent,
+      background = bg,
+      onBackground = Color(0xFFF3F4F2),
+      surface = surface,
+      onSurface = Color(0xFFF3F4F2),
+      surfaceVariant = surfaceVar,
+      onSurfaceVariant = Color(0xFFC5D0CC),
+    )
+  } else {
+    val deepPrimary =
+      if (ColorUtils.calculateLuminance(primary.toArgb()) > 0.45) blend(primary, Color.Black, 0.35f)
+      else primary
+    val container = blend(deepPrimary, Color.White, 0.80f)
+    val bg = blend(deepPrimary, Color(0xFFFAF8F5), 0.94f)
+    val surface = blend(deepPrimary, Color(0xFFF5F2EC), 0.91f)
+    val surfaceVar = blend(deepPrimary, Color(0xFFE7E2D8), 0.85f)
+    lightColorScheme(
+      primary = deepPrimary,
+      onPrimary = contrastingText(deepPrimary),
+      primaryContainer = container,
+      onPrimaryContainer = Color(0xFF111B18),
+      secondary = accent,
+      onSecondary = contrastingText(accent),
+      secondaryContainer = blend(accent, Color.White, 0.78f),
+      onSecondaryContainer = Color(0xFF281E09),
+      tertiary = accent,
+      background = bg,
+      onBackground = Color(0xFF151E1B),
+      surface = surface,
+      onSurface = Color(0xFF151E1B),
+      surfaceVariant = surfaceVar,
+      onSurfaceVariant = Color(0xFF4F5D58),
     )
   }
 }

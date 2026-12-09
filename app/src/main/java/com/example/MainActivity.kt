@@ -20,10 +20,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material.icons.outlined.AccessTime
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.MenuBook
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -47,6 +49,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.data.FloatingWidgetKind
 import com.example.data.ThemeMode
 import com.example.ui.MainTab
 import com.example.ui.NoorViewModel
@@ -55,6 +58,7 @@ import com.example.ui.components.StandByFloatingClockOverlay
 import com.example.ui.screens.AdhkarTasbihScreen
 import com.example.ui.screens.PrayerScreen
 import com.example.ui.screens.QuranScreen
+import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.WidgetsStudioScreen
 import com.example.ui.theme.NoorWidgetTheme
 
@@ -70,6 +74,9 @@ class MainActivity : ComponentActivity() {
         NoorWidgetTheme(
           palette = uiState.prefs.palette,
           themeMode = uiState.prefs.themeMode,
+          customPrimaryArgb = uiState.prefs.customPrimaryArgb,
+          customAccentArgb = uiState.prefs.customAccentArgb,
+          appFontScale = uiState.prefs.appFontScale,
         ) {
           NoorRootScreen(viewModel = viewModel)
         }
@@ -123,7 +130,7 @@ private fun NoorRootScreen(viewModel: NoorViewModel) {
                 onClick = { viewModel.selectTab(tab) },
                 modifier = Modifier.testTag("nav_${tab.name.lowercase()}"),
                 icon = { TabIcon(tab = tab, selected = selected) },
-                label = { Text(tab.arabicTitle) },
+                label = { Text(tab.arabicTitle, maxLines = 1) },
               )
             }
           }
@@ -200,7 +207,40 @@ private fun NoorRootScreen(viewModel: NoorViewModel) {
                 onToggleFloatingMiniClock = viewModel::toggleFloatingMiniClock,
                 onSelectFloatingKind = viewModel::setFloatingWidgetKind,
                 onFloatingScaleChange = viewModel::setFloatingWidgetScale,
+                onCycleCustomPhrase = viewModel::cycleCustomPhrase,
+                onOpenSettings = { viewModel.selectTab(MainTab.SETTINGS) },
                 onOpenStandByClock = { viewModel.setStandByClockOpen(true) },
+              )
+
+            MainTab.SETTINGS ->
+              SettingsScreen(
+                uiState = uiState,
+                onSelectPalette = viewModel::setPalette,
+                onSelectThemeMode = viewModel::setThemeMode,
+                onCycleThemeMode = cycleThemeMode,
+                onUpdateCustomThemeColors = viewModel::setCustomThemeColors,
+                onToggleCustomWidgetColors = viewModel::setUseCustomWidgetColors,
+                onUpdateCustomWidgetColors = viewModel::setCustomWidgetColors,
+                onAppFontScaleChange = viewModel::setAppFontScale,
+                onQuranFontSizeChange = viewModel::setQuranFontSize,
+                onSelectWidgetSize = viewModel::setWidgetSizePreview,
+                onWidgetTextScaleChange = viewModel::setWidgetTextScale,
+                onFloatingScaleChange = viewModel::setFloatingWidgetScale,
+                onSaveCustomPhrase = viewModel::saveCustomPhrase,
+                onSelectCustomPhrase = viewModel::selectCustomPhrase,
+                onDeleteCustomPhrase = viewModel::deleteCustomPhrase,
+                onPinHomeWidget = viewModel::requestPinHomeWidget,
+                onShowFloatingCustomText = {
+                  viewModel.setFloatingWidgetKind(FloatingWidgetKind.CUSTOM_TEXT)
+                  if (!uiState.isFloatingMiniClockEnabled) {
+                    viewModel.toggleFloatingMiniClock()
+                  }
+                  viewModel.postMessage("تم تفعيل «جملتي العائمة» على الشاشة")
+                },
+                onDetectGps = viewModel::detectOfflineGpsLocation,
+                onSelectMethod = viewModel::setCalculationMethod,
+                onSelectMadhab = viewModel::setAsrMadhab,
+                onToggleMasterNotifications = viewModel::setMasterNotifications,
               )
           }
 
@@ -210,8 +250,11 @@ private fun NoorRootScreen(viewModel: NoorViewModel) {
               onOpenStandBy = { viewModel.setStandByClockOpen(true) },
               onCycleKind = viewModel::cycleFloatingWidgetKind,
               onChangeScale = viewModel::setFloatingWidgetScale,
+              onSelectWidgetColors = viewModel::setCustomWidgetColors,
+              onResetWidgetColors = { viewModel.setUseCustomWidgetColors(false) },
               onIncrementTasbih = viewModel::incrementTasbih,
               onCycleDhikr = viewModel::cycleWidgetDhikr,
+              onCycleCustomPhrase = viewModel::cycleCustomPhrase,
               onDismiss = viewModel::toggleFloatingMiniClock,
             )
           }
@@ -243,6 +286,7 @@ private fun TabIcon(tab: MainTab, selected: Boolean) {
       MainTab.QURAN -> if (selected) Icons.Filled.MenuBook else Icons.Outlined.MenuBook
       MainTab.ADHKAR -> if (selected) Icons.Filled.AutoAwesome else Icons.Outlined.AutoAwesome
       MainTab.WIDGETS -> if (selected) Icons.Filled.Widgets else Icons.Outlined.Widgets
+      MainTab.SETTINGS -> if (selected) Icons.Filled.Settings else Icons.Outlined.Settings
     }
   Icon(imageVector = icon, contentDescription = tab.arabicTitle)
 }

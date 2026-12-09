@@ -1,8 +1,11 @@
 package com.example.widgets
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.core.graphics.ColorUtils
 import com.example.data.AppThemePalette
 import com.example.data.ThemeMode
+import com.example.data.UserPreferencesState
 
 data class WidgetPaletteColors(
   val background: Color,
@@ -19,7 +22,57 @@ data class WidgetPaletteColors(
 )
 
 object WidgetThemeColors {
-  fun resolve(palette: AppThemePalette, themeMode: ThemeMode, systemIsDark: Boolean): WidgetPaletteColors {
+
+  fun resolve(prefs: UserPreferencesState, systemIsDark: Boolean): WidgetPaletteColors {
+    return resolve(
+      palette = prefs.palette,
+      themeMode = prefs.themeMode,
+      systemIsDark = systemIsDark,
+      customPrimaryArgb = prefs.customPrimaryArgb,
+      customAccentArgb = prefs.customAccentArgb,
+      useCustomWidgetColors = prefs.useCustomWidgetColors,
+      customWidgetBgArgb = prefs.customWidgetBgArgb,
+      customWidgetTextArgb = prefs.customWidgetTextArgb,
+    )
+  }
+
+  fun resolve(
+    palette: AppThemePalette,
+    themeMode: ThemeMode,
+    systemIsDark: Boolean,
+    customPrimaryArgb: Long = 0xFF155E63L,
+    customAccentArgb: Long = 0xFFD4AF37L,
+    useCustomWidgetColors: Boolean = false,
+    customWidgetBgArgb: Long = 0xFF0A2E24L,
+    customWidgetTextArgb: Long = 0xFFFBF8F1L,
+  ): WidgetPaletteColors {
+    if (useCustomWidgetColors) {
+      val bgInt = customWidgetBgArgb.toInt()
+      val textInt = customWidgetTextArgb.toInt()
+      val accentInt = customAccentArgb.toInt()
+      val bgLuminance = ColorUtils.calculateLuminance(bgInt)
+      val secondaryInt =
+        if (bgLuminance < 0.4) ColorUtils.blendARGB(bgInt, 0xFFFFFFFF.toInt(), 0.14f)
+        else ColorUtils.blendARGB(bgInt, 0xFF000000.toInt(), 0.08f)
+      val mutedInt = ColorUtils.blendARGB(textInt, bgInt, 0.35f)
+      val highlightInt = accentInt
+      val onHighlightInt =
+        if (ColorUtils.calculateLuminance(highlightInt) > 0.45) 0xFF121816.toInt() else 0xFFFFFFFF.toInt()
+      return WidgetPaletteColors(
+        background = Color(bgInt),
+        secondarySurface = Color(secondaryInt),
+        onSurface = Color(textInt),
+        accent = Color(accentInt),
+        mutedText = Color(mutedInt),
+        highlightContainer = Color(highlightInt),
+        onHighlight = Color(onHighlightInt),
+        backgroundArgb = bgInt,
+        textArgb = textInt,
+        accentArgb = accentInt,
+        mutedArgb = mutedInt,
+      )
+    }
+
     val useDark =
       when (themeMode) {
         ThemeMode.DARK -> true
@@ -28,6 +81,52 @@ object WidgetThemeColors {
       }
 
     return when (palette) {
+      AppThemePalette.CUSTOM_COLORS -> {
+        val primaryInt = customPrimaryArgb.toInt()
+        val accentInt = customAccentArgb.toInt()
+        if (useDark) {
+          val bgInt = ColorUtils.blendARGB(primaryInt, 0xFF050807.toInt(), 0.72f)
+          val secondaryInt = ColorUtils.blendARGB(primaryInt, 0xFF0F1614.toInt(), 0.45f)
+          val textInt = 0xFFF7F5EF.toInt()
+          val mutedInt = ColorUtils.blendARGB(textInt, bgInt, 0.32f)
+          val onHighlightInt =
+            if (ColorUtils.calculateLuminance(accentInt) > 0.45) bgInt else 0xFFFFFFFF.toInt()
+          WidgetPaletteColors(
+            background = Color(bgInt),
+            secondarySurface = Color(secondaryInt),
+            onSurface = Color(textInt),
+            accent = Color(accentInt),
+            mutedText = Color(mutedInt),
+            highlightContainer = Color(accentInt),
+            onHighlight = Color(onHighlightInt),
+            backgroundArgb = bgInt,
+            textArgb = textInt,
+            accentArgb = accentInt,
+            mutedArgb = mutedInt,
+          )
+        } else {
+          val bgInt = ColorUtils.blendARGB(primaryInt, 0xFFFAF8F3.toInt(), 0.90f)
+          val secondaryInt = ColorUtils.blendARGB(primaryInt, 0xFFEEE9DF.toInt(), 0.76f)
+          val textInt = ColorUtils.blendARGB(primaryInt, 0xFF0B1411.toInt(), 0.45f)
+          val mutedInt = ColorUtils.blendARGB(textInt, bgInt, 0.38f)
+          val onHighlightInt =
+            if (ColorUtils.calculateLuminance(primaryInt) > 0.45) 0xFF101816.toInt() else 0xFFFFFFFF.toInt()
+          WidgetPaletteColors(
+            background = Color(bgInt),
+            secondarySurface = Color(secondaryInt),
+            onSurface = Color(textInt),
+            accent = Color(accentInt),
+            mutedText = Color(mutedInt),
+            highlightContainer = Color(primaryInt),
+            onHighlight = Color(onHighlightInt),
+            backgroundArgb = bgInt,
+            textArgb = textInt,
+            accentArgb = accentInt,
+            mutedArgb = mutedInt,
+          )
+        }
+      }
+
       AppThemePalette.ANDALUSIAN_EMERALD, AppThemePalette.DYNAMIC_SYSTEM -> {
         if (useDark) {
           WidgetPaletteColors(

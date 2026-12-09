@@ -32,10 +32,10 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:format12Hour="hh:mm"
-                android:format24Hour="HH:mm"
+                android:format12Hour="hh:mm a"
+                android:format24Hour="hh:mm a"
                 android:textColor="#FBF8F1"
-                android:textSize="36sp"
+                android:textSize="34sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -45,6 +45,19 @@
                 android:text="مكة المكرمة"
                 android:textColor="#D4AF37"
                 android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/clock_color_btn"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:background="#26FFFFFF"
+                android:paddingHorizontal="8dp"
+                android:paddingVertical="3dp"
+                android:text="لون"
+                android:textColor="#D4AF37"
+                android:textSize="11sp"
                 android:textStyle="bold" />
         </LinearLayout>
 

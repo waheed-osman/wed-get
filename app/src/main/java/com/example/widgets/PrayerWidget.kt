@@ -63,7 +63,7 @@ class PrayerWidget : GlanceAppWidget() {
     val systemDark =
       (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
         Configuration.UI_MODE_NIGHT_YES
-    val colors = WidgetThemeColors.resolve(prefs.palette, prefs.themeMode, systemDark)
+    val colors = WidgetThemeColors.resolve(prefs, systemDark)
     val zone = runCatching { ZoneId.of(prefs.activeTimeZoneId) }.getOrElse { ZoneId.systemDefault() }
     val now = ZonedDateTime.now(zone)
     val (schedule, nextPrayer) =
@@ -100,7 +100,7 @@ private fun PrayerWidgetContent(
 ) {
   val size = LocalSize.current
   val timeFormatter = DateTimeFormatter.ofPattern("hh:mm a")
-  val shortFormatter = DateTimeFormatter.ofPattern("HH:mm")
+  val shortFormatter = DateTimeFormatter.ofPattern("h:mm a")
 
   Box(
     modifier =
@@ -169,6 +169,24 @@ private fun PrayerWidgetContent(
                 maxLines = 1,
               )
             }
+            Box(
+              modifier =
+                GlanceModifier.cornerRadius(10.dp)
+                  .background(colors.secondarySurface)
+                  .clickable(actionStartActivity<WidgetConfigActivity>())
+                  .padding(horizontal = 7.dp, vertical = 5.dp),
+            ) {
+              Text(
+                text = "لون",
+                style =
+                  TextStyle(
+                    color = ColorProvider(colors.accent),
+                    fontSize = (11f * textScale).sp,
+                    fontWeight = FontWeight.Medium,
+                  ),
+              )
+            }
+            Spacer(GlanceModifier.width(4.dp))
             Box(
               modifier =
                 GlanceModifier.cornerRadius(10.dp)

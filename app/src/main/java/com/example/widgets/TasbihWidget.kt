@@ -55,7 +55,7 @@ class TasbihWidget : GlanceAppWidget() {
     val systemDark =
       (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
         Configuration.UI_MODE_NIGHT_YES
-    val colors = WidgetThemeColors.resolve(prefs.palette, prefs.themeMode, systemDark)
+    val colors = WidgetThemeColors.resolve(prefs, systemDark)
     val phrase =
       AdhkarRepository.tasbihPhrases[
         prefs.tasbihPhraseIndex.coerceIn(0, AdhkarRepository.tasbihPhrases.lastIndex)
@@ -183,17 +183,32 @@ private fun TasbihWidgetContent(
               style = TextStyle(color = ColorProvider(colors.mutedText), fontSize = (11f * textScale).sp),
             )
             Spacer(GlanceModifier.height(6.dp))
-            Box(
-              modifier =
-                GlanceModifier.cornerRadius(8.dp)
-                  .background(colors.secondarySurface)
-                  .clickable(actionRunCallback<ResetTasbihWidgetAction>())
-                  .padding(horizontal = 8.dp, vertical = 4.dp),
-            ) {
-              Text(
-                text = "تصفير",
-                style = TextStyle(color = ColorProvider(colors.mutedText), fontSize = (11f * textScale).sp),
-              )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+              Box(
+                modifier =
+                  GlanceModifier.cornerRadius(8.dp)
+                    .background(colors.secondarySurface)
+                    .clickable(actionRunCallback<ResetTasbihWidgetAction>())
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+              ) {
+                Text(
+                  text = "تصفير",
+                  style = TextStyle(color = ColorProvider(colors.mutedText), fontSize = (11f * textScale).sp),
+                )
+              }
+              Spacer(GlanceModifier.width(6.dp))
+              Box(
+                modifier =
+                  GlanceModifier.cornerRadius(8.dp)
+                    .background(colors.secondarySurface)
+                    .clickable(actionStartActivity<WidgetConfigActivity>())
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+              ) {
+                Text(
+                  text = "لون",
+                  style = TextStyle(color = ColorProvider(colors.accent), fontSize = (11f * textScale).sp),
+                )
+              }
             }
           }
 

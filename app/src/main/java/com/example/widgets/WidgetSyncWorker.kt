@@ -16,11 +16,16 @@ object WidgetRefresher {
     PrayerWidget().updateAll(context)
     DhikrWidget().updateAll(context)
     TasbihWidget().updateAll(context)
+    CustomTextWidget().updateAll(context)
     ClockWidgetProvider.updateAll(context)
   }
 
   suspend fun refreshTasbih(context: Context) {
     TasbihWidget().updateAll(context)
+  }
+
+  suspend fun refreshCustomText(context: Context) {
+    CustomTextWidget().updateAll(context)
   }
 }
 

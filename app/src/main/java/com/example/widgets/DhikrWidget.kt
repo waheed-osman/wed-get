@@ -54,7 +54,7 @@ class DhikrWidget : GlanceAppWidget() {
     val systemDark =
       (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
         Configuration.UI_MODE_NIGHT_YES
-    val colors = WidgetThemeColors.resolve(prefs.palette, prefs.themeMode, systemDark)
+    val colors = WidgetThemeColors.resolve(prefs, systemDark)
 
     val fallbackItem =
       AdhkarRepository.widgetShortAdhkar[
@@ -111,6 +111,24 @@ private fun DhikrWidgetContent(
             ),
           modifier = GlanceModifier.defaultWeight(),
         )
+        Box(
+          modifier =
+            GlanceModifier.cornerRadius(10.dp)
+              .background(colors.secondarySurface)
+              .clickable(actionStartActivity<WidgetConfigActivity>())
+              .padding(horizontal = 7.dp, vertical = 4.dp),
+        ) {
+          Text(
+            text = "لون",
+            style =
+              TextStyle(
+                color = ColorProvider(colors.accent),
+                fontSize = (11f * textScale).sp,
+                fontWeight = FontWeight.Medium,
+              ),
+          )
+        }
+        Box(modifier = GlanceModifier.padding(horizontal = 3.dp)) {}
         Box(
           modifier =
             GlanceModifier.cornerRadius(10.dp)

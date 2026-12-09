@@ -14,6 +14,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -40,6 +41,7 @@ import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.NightsStay
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.SwapHoriz
@@ -59,6 +61,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -89,6 +92,7 @@ import com.example.ui.NoorUiState
 import com.example.ui.theme.AmiriFontFamily
 import com.example.ui.theme.LocalNoorColors
 import com.example.ui.theme.palettePreviewColor
+import com.example.widgets.WidgetThemeColors
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import kotlin.math.PI
@@ -102,6 +106,7 @@ fun ThemeColorStudioStrip(
   themeMode: ThemeMode,
   onSelectPalette: (AppThemePalette) -> Unit,
   onCycleThemeMode: () -> Unit,
+  customPrimaryArgb: Long = 0xFF155E63L,
   modifier: Modifier = Modifier,
 ) {
   Row(
@@ -133,7 +138,7 @@ fun ThemeColorStudioStrip(
 
     AppThemePalette.entries.forEach { palette ->
       val isSelected = palette == selectedPalette
-      val swatchColor = palettePreviewColor(palette)
+      val swatchColor = palettePreviewColor(palette, customPrimaryArgb)
       Surface(
         onClick = { onSelectPalette(palette) },
         modifier = Modifier.testTag("palette_${palette.name.lowercase()}"),
@@ -290,8 +295,11 @@ fun FloatingMiniClockPill(
   onOpenStandBy: () -> Unit,
   onCycleKind: () -> Unit,
   onChangeScale: (Float) -> Unit,
+  onSelectWidgetColors: (Long, Long) -> Unit,
+  onResetWidgetColors: () -> Unit,
   onIncrementTasbih: () -> Unit,
   onCycleDhikr: () -> Unit,
+  onCycleCustomPhrase: () -> Unit,
   onDismiss: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -299,6 +307,16 @@ fun FloatingMiniClockPill(
   val noorColors = LocalNoorColors.current
   val scale = uiState.prefs.floatingWidgetScale.coerceIn(0.8f, 1.35f)
   val kind = uiState.prefs.floatingWidgetKind
+  var showColorPicker by remember { mutableStateOf(false) }
+
+  val systemDark = isSystemInDarkTheme()
+  val widgetPalette = WidgetThemeColors.resolve(uiState.prefs, systemDark)
+  val pillBgColor =
+    if (uiState.prefs.useCustomWidgetColors) widgetPalette.background.copy(alpha = 0.96f)
+    else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.95f)
+  val pillFgColor =
+    if (uiState.prefs.useCustomWidgetColors) widgetPalette.onSurface
+    else MaterialTheme.colorScheme.onPrimaryContainer
 
   val clockFormatter = remember { DateTimeFormatter.ofPattern("hh:mm:ss a") }
   val nextTimeFormatter = remember { DateTimeFormatter.ofPattern("hh:mm a") }
@@ -342,13 +360,14 @@ fun FloatingMiniClockPill(
           }
           .testTag("floating_mini_clock_pill"),
       shape = RoundedCornerShape((24 * scale).dp),
-      color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.95f),
+      color = pillBgColor,
       shadowElevation = 12.dp,
       border = BorderStroke(1.5.dp, noorColors.accentGold.copy(alpha = 0.75f)),
       onClick = {
         when (kind) {
           FloatingWidgetKind.TASBIH -> onIncrementTasbih()
           FloatingWidgetKind.DHIKR -> onCycleDhikr()
+          FloatingWidgetKind.CUSTOM_TEXT -> onCycleCustomPhrase()
           else -> onOpenStandBy()
         }
       },
@@ -357,7 +376,7 @@ fun FloatingMiniClockPill(
         modifier = Modifier.padding(horizontal = (12 * scale).dp, vertical = (9 * scale).dp),
         verticalArrangement = Arrangement.spacedBy((4 * scale).dp),
       ) {
-        // Top mini control strip (switch widget mode, resize -, resize +, close)
+        // Top mini control strip (switch widget mode, color bg, resize -, resize +, close)
         Row(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.SpaceBetween,
@@ -391,12 +410,24 @@ fun FloatingMiniClockPill(
             horizontalArrangement = Arrangement.spacedBy(2.dp),
           ) {
             IconButton(
+              onClick = { showColorPicker = !showColorPicker },
+              modifier = Modifier.size(26.dp).testTag("floating_widget_color_btn"),
+            ) {
+              Icon(
+                imageVector = Icons.Default.Palette,
+                contentDescription = "تغيير لون خلفية الودجت",
+                tint = if (showColorPicker) noorColors.accentGold else pillFgColor,
+                modifier = Modifier.size(15.dp),
+              )
+            }
+            IconButton(
               onClick = { onChangeScale((scale - 0.1f).coerceAtLeast(0.8f)) },
               modifier = Modifier.size(26.dp).testTag("floating_widget_shrink"),
             ) {
               Icon(
                 imageVector = Icons.Default.ZoomOut,
                 contentDescription = "تصغير الودجت العائم",
+                tint = pillFgColor,
                 modifier = Modifier.size(15.dp),
               )
             }
@@ -407,6 +438,7 @@ fun FloatingMiniClockPill(
               Icon(
                 imageVector = Icons.Default.ZoomIn,
                 contentDescription = "تكبير الودجت العائم",
+                tint = pillFgColor,
                 modifier = Modifier.size(15.dp),
               )
             }
@@ -417,7 +449,51 @@ fun FloatingMiniClockPill(
               Icon(
                 imageVector = Icons.Default.Close,
                 contentDescription = "إخفاء الودجت العائم",
+                tint = pillFgColor,
                 modifier = Modifier.size(15.dp),
+              )
+            }
+          }
+        }
+
+        if (showColorPicker) {
+          Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Surface(
+              onClick = {
+                onResetWidgetColors()
+                showColorPicker = false
+              },
+              shape = RoundedCornerShape(10.dp),
+              color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+            ) {
+              Text(
+                text = "تلقائي",
+                fontSize = 10.sp,
+                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+              )
+            }
+            listOf(
+              0xFF0A2E24L to 0xFFFBF8F1L,
+              0xFF0D1B2AL to 0xFFF0F4F8L,
+              0xFF14181FL to 0xFFFFFFFFL,
+              0xFF2B1C12L to 0xFFFAF3E8L,
+              0xFF2D1424L to 0xFFFCF6F8L,
+              0xFFFBF8F1L to 0xFF0C3B2EL,
+              0xFFFFFFFFL to 0xFF102A43L,
+            ).forEach { (bg, fg) ->
+              Box(
+                modifier =
+                  Modifier.size(22.dp)
+                    .clip(CircleShape)
+                    .background(Color(bg))
+                    .border(1.dp, noorColors.accentGold, CircleShape)
+                    .clickable {
+                      onSelectWidgetColors(bg, fg)
+                    },
               )
             }
           }
@@ -441,12 +517,12 @@ fun FloatingMiniClockPill(
                   text = uiState.now.format(clockFormatter),
                   fontSize = (16 * scale).sp,
                   fontWeight = FontWeight.Bold,
-                  color = MaterialTheme.colorScheme.onPrimaryContainer,
+                  color = pillFgColor,
                 )
                 Text(
                   text = "${uiState.nextPrayer?.type?.arabicName ?: ""} • ${uiState.countdownText}",
                   fontSize = (11 * scale).sp,
-                  color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+                  color = pillFgColor.copy(alpha = 0.8f),
                 )
               }
             }
@@ -463,12 +539,12 @@ fun FloatingMiniClockPill(
                   text = "${uiState.prefs.activeCityName} • ${uiState.nextPrayer?.type?.arabicName ?: "--"}",
                   fontSize = (14 * scale).sp,
                   fontWeight = FontWeight.Bold,
-                  color = MaterialTheme.colorScheme.onPrimaryContainer,
+                  color = pillFgColor,
                 )
                 Text(
                   text = "الأذان ${uiState.nextPrayer?.time?.format(nextTimeFormatter) ?: "--:--"}",
                   fontSize = (11 * scale).sp,
-                  color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+                  color = pillFgColor.copy(alpha = 0.8f),
                 )
               }
               Text(
@@ -497,7 +573,7 @@ fun FloatingMiniClockPill(
                 fontSize = (14 * scale).sp,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                color = pillFgColor,
                 modifier = Modifier.weight(1f),
               )
               Icon(
@@ -525,7 +601,7 @@ fun FloatingMiniClockPill(
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                color = pillFgColor,
                 modifier = Modifier.weight(1f),
               )
               Spacer(Modifier.width(6.dp))
@@ -552,6 +628,38 @@ fun FloatingMiniClockPill(
                   )
                 }
               }
+            }
+          }
+
+          FloatingWidgetKind.CUSTOM_TEXT -> {
+            val customPhrase = uiState.prefs.activeCustomPhrase
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              Column(modifier = Modifier.weight(1f)) {
+                Text(
+                  text = customPhrase.title.ifBlank { "كلماتي" },
+                  fontSize = (11 * scale).sp,
+                  fontWeight = FontWeight.Bold,
+                  color = noorColors.accentGold,
+                  maxLines = 1,
+                )
+                Text(
+                  text = customPhrase.body,
+                  fontFamily = AmiriFontFamily,
+                  fontSize = (14 * scale).sp,
+                  maxLines = 2,
+                  overflow = TextOverflow.Ellipsis,
+                  color = pillFgColor,
+                )
+              }
+              Icon(
+                imageVector = Icons.Default.Refresh,
+                contentDescription = "تبديل الجملة المخصصة",
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size((16 * scale).dp),
+              )
             }
           }
         }
@@ -714,12 +822,21 @@ fun StandByFloatingClockOverlay(
             modifier = Modifier.size((42 * scale).dp),
           )
           Spacer(Modifier.height(12.dp))
-          Text(
-            text = uiState.now.format(timeWithSeconds),
-            fontSize = (52 * scale).sp,
-            fontWeight = FontWeight.Light,
-            color = Color.White,
-          )
+          Row(verticalAlignment = Alignment.Bottom) {
+            Text(
+              text = uiState.now.format(timeWithSeconds),
+              fontSize = (50 * scale).sp,
+              fontWeight = FontWeight.Light,
+              color = Color.White,
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+              text = uiState.now.format(amPmFormatter),
+              fontSize = (18 * scale).sp,
+              color = noorColors.accentGold,
+              modifier = Modifier.padding(bottom = 8.dp),
+            )
+          }
           Text(
             text = uiState.hijriDate.formattedArabic,
             fontSize = (15 * scale).sp,
@@ -793,7 +910,7 @@ fun StandByFloatingClockOverlay(
             modifier =
               Modifier.size(32.dp)
                 .clip(CircleShape)
-                .background(palettePreviewColor(palette))
+                .background(palettePreviewColor(palette, uiState.prefs.customPrimaryArgb))
                 .border(
                   width = if (selected) 2.5.dp else 1.dp,
                   color = if (selected) Color.White else Color.White.copy(alpha = 0.4f),

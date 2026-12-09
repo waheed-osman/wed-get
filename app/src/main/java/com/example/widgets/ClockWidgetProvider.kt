@@ -77,7 +77,7 @@ class ClockWidgetProvider : AppWidgetProvider() {
       val systemDark =
         (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
           Configuration.UI_MODE_NIGHT_YES
-      val colors = WidgetThemeColors.resolve(prefs.palette, prefs.themeMode, systemDark)
+      val colors = WidgetThemeColors.resolve(prefs, systemDark)
       val zone = runCatching { ZoneId.of(prefs.activeTimeZoneId) }.getOrElse { ZoneId.systemDefault() }
       val now = ZonedDateTime.now(zone)
       val hijri = HijriCalendar.fromLocalDate(now.toLocalDate())
@@ -97,6 +97,13 @@ class ClockWidgetProvider : AppWidgetProvider() {
           context,
           401,
           Intent(context, MainActivity::class.java),
+          PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+      val configIntent =
+        PendingIntent.getActivity(
+          context,
+          402,
+          Intent(context, WidgetConfigActivity::class.java),
           PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
@@ -128,11 +135,13 @@ class ClockWidgetProvider : AppWidgetProvider() {
         views.setInt(R.id.clock_bg_image, "setColorFilter", colors.backgroundArgb)
         views.setTextColor(R.id.clock_time, colors.textArgb)
         views.setTextColor(R.id.clock_city_badge, colors.accentArgb)
+        views.setTextColor(R.id.clock_color_btn, colors.accentArgb)
         views.setTextColor(R.id.clock_hijri_date, colors.mutedArgb)
         views.setTextColor(R.id.clock_next_prayer, colors.accentArgb)
 
         views.setTextViewTextSize(R.id.clock_time, TypedValue.COMPLEX_UNIT_SP, clockSizeSp)
         views.setTextViewTextSize(R.id.clock_city_badge, TypedValue.COMPLEX_UNIT_SP, subSizeSp)
+        views.setTextViewTextSize(R.id.clock_color_btn, TypedValue.COMPLEX_UNIT_SP, (11f * userScale))
         views.setTextViewTextSize(R.id.clock_hijri_date, TypedValue.COMPLEX_UNIT_SP, subSizeSp)
         views.setTextViewTextSize(R.id.clock_next_prayer, TypedValue.COMPLEX_UNIT_SP, subSizeSp)
 
@@ -148,6 +157,7 @@ class ClockWidgetProvider : AppWidgetProvider() {
           "القادمة: ${nextPrayer.type.arabicName} • ${nextPrayer.time.format(timeFormatter)}",
         )
         views.setOnClickPendingIntent(R.id.clock_widget_container, openIntent)
+        views.setOnClickPendingIntent(R.id.clock_color_btn, configIntent)
         appWidgetManager.updateAppWidget(widgetId, views)
       }
     }

@@ -4,6 +4,7 @@
     <string name="widget_dhikr_desc">آية قرآنية وذكر يومي مع زر تحديث مباشر على الشاشة</string>
     <string name="widget_tasbih_desc">مسبحة إلكترونية تفاعلية للعد والتسبيح من الشاشة الرئيسية</string>
     <string name="widget_clock_desc">ساعة إسلامية أنيقة بالتقويم الهجري والصلاة القادمة</string>
+    <string name="widget_custom_text_desc">ويدجت مخصص لعرض كلماتك وأدعيتك وجملك الخاصة على الشاشة الرئيسية</string>
     <string name="notification_channel_prayer_name">إشعارات أوقات الصلاة</string>
     <string name="notification_channel_prayer_desc">تنبيهات مواقيت الصلاة اليومية التي تعمل بدون إنترنت</string>
 </resources>

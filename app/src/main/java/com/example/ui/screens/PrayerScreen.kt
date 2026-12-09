@@ -121,9 +121,13 @@ fun PrayerScreen(
       }
     }
 
+  var askedFineThisSession by remember { mutableStateOf(false) }
   val locationPermissionLauncher =
-    rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-      if (granted) {
+    rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { results ->
+      askedFineThisSession = true
+      val fine = results[Manifest.permission.ACCESS_FINE_LOCATION] == true
+      val coarse = results[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+      if (fine || coarse) {
         onDetectGps()
       }
     }
@@ -211,15 +215,25 @@ fun PrayerScreen(
 
                   Surface(
                     onClick = {
-                      if (
+                      val fineGranted =
+                        ContextCompat.checkSelfPermission(
+                          context,
+                          Manifest.permission.ACCESS_FINE_LOCATION,
+                        ) == PackageManager.PERMISSION_GRANTED
+                      val coarseGranted =
                         ContextCompat.checkSelfPermission(
                           context,
                           Manifest.permission.ACCESS_COARSE_LOCATION,
                         ) == PackageManager.PERMISSION_GRANTED
-                      ) {
+                      if (fineGranted || (coarseGranted && askedFineThisSession)) {
                         onDetectGps()
                       } else {
-                        locationPermissionLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+                        locationPermissionLauncher.launch(
+                          arrayOf(
+                            Manifest.permission.ACCESS_FINE_LOCATION,
+                            Manifest.permission.ACCESS_COARSE_LOCATION,
+                          )
+                        )
                       }
                     },
                     modifier = Modifier.testTag("hero_gps_detect_button"),
@@ -534,14 +548,23 @@ fun PrayerScreen(
           showLocationSheet = false
         },
         onDetectGps = {
-          if (
+          val fineGranted =
+            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
+              PackageManager.PERMISSION_GRANTED
+          val coarseGranted =
             ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) ==
               PackageManager.PERMISSION_GRANTED
-          ) {
+          if (fineGranted || (coarseGranted && askedFineThisSession)) {
             onDetectGps()
             showLocationSheet = false
           } else {
-            locationPermissionLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+            locationPermissionLauncher.launch(
+              arrayOf(
+                Manifest.permission.ACCESS_FINE_LOCATION,
+                Manifest.permission.ACCESS_COARSE_LOCATION,
+              )
+            )
+            showLocationSheet = false
           }
         },
         onSelectMethod = onSelectMethod,

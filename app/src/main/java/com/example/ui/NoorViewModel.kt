@@ -38,12 +38,15 @@ import com.example.domain.prayer.PrayerTimeEntry
 import com.example.domain.prayer.PrayerType
 import com.example.notifications.PrayerNotificationManager
 import com.example.widgets.ClockWidgetProvider
+import com.example.widgets.CustomTextWidgetReceiver
 import com.example.widgets.DhikrWidgetReceiver
 import com.example.widgets.PrayerWidgetReceiver
 import com.example.widgets.TasbihWidgetReceiver
 import com.example.widgets.WidgetRefresher
 import com.example.widgets.WidgetSyncWorker
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -53,6 +56,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.math.roundToInt
 import java.time.Duration
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -65,6 +69,7 @@ enum class MainTab(val arabicTitle: String) {
   QURAN("القرآن"),
   ADHKAR("الذكر"),
   WIDGETS("الويدجت"),
+  SETTINGS("الإعدادات"),
 }
 
 enum class HomeWidgetKind(val arabicTitle: String, val subtitle: String) {
@@ -72,6 +77,7 @@ enum class HomeWidgetKind(val arabicTitle: String, val subtitle: String) {
   DHIKR("ويدجت آية وذكر", "آيات مختارة وأذكار يومية مع زر تحديث مباشر"),
   TASBIH("ويدجت المسبحة التفاعلية", "سبّح مباشرة من الشاشة الرئيسية مع حفظ العداد"),
   CLOCK("ويدجت الساعة الإسلامية", "ساعة رقمية حية مع التاريخ الهجري والصلاة القادمة"),
+  CUSTOM_TEXT("ويدجت كلماتي المخصصة", "اكتب كلماتك أو أدعيتك الخاصة واعرضها مباشرة على شاشتك"),
 }
 
 data class NoorUiState(
@@ -183,6 +189,65 @@ class NoorViewModel(application: Application) : AndroidViewModel(application) {
     }
   }
 
+  fun setCustomThemeColors(primaryArgb: Long, accentArgb: Long) {
+    viewModelScope.launch {
+      repo.setCustomThemeColors(primaryArgb, accentArgb)
+      WidgetRefresher.refreshAll(getApplication())
+    }
+  }
+
+  fun setUseCustomWidgetColors(enabled: Boolean) {
+    viewModelScope.launch {
+      repo.setUseCustomWidgetColors(enabled)
+      WidgetRefresher.refreshAll(getApplication())
+    }
+  }
+
+  fun setCustomWidgetColors(bgArgb: Long, textArgb: Long) {
+    viewModelScope.launch {
+      repo.setCustomWidgetColors(bgArgb, textArgb)
+      WidgetRefresher.refreshAll(getApplication())
+    }
+  }
+
+  fun setAppFontScale(scale: Float) {
+    viewModelScope.launch { repo.setAppFontScale(scale) }
+  }
+
+  fun saveCustomPhrase(title: String, body: String, editId: String? = null) {
+    if (body.isBlank()) {
+      postMessage("يرجى كتابة كلمة أو جملة أولاً")
+      return
+    }
+    viewModelScope.launch {
+      repo.saveAndSelectCustomPhrase(title = title, body = body, editId = editId)
+      WidgetRefresher.refreshCustomText(getApplication())
+      postMessage("تم حفظ الجملة وتحديث ويدجت «كلماتي المخصصة»")
+    }
+  }
+
+  fun selectCustomPhrase(phraseId: String) {
+    viewModelScope.launch {
+      repo.selectCustomPhrase(phraseId)
+      WidgetRefresher.refreshCustomText(getApplication())
+    }
+  }
+
+  fun cycleCustomPhrase() {
+    viewModelScope.launch {
+      repo.cycleCustomPhrase()
+      WidgetRefresher.refreshCustomText(getApplication())
+    }
+  }
+
+  fun deleteCustomPhrase(phraseId: String) {
+    viewModelScope.launch {
+      repo.deleteCustomPhrase(phraseId)
+      WidgetRefresher.refreshCustomText(getApplication())
+      postMessage("تم حذف العبارة")
+    }
+  }
+
   fun selectCity(city: OfflineCity) {
     viewModelScope.launch {
       repo.selectCity(city)
@@ -194,25 +259,28 @@ class NoorViewModel(application: Application) : AndroidViewModel(application) {
   fun detectOfflineGpsLocation() {
     if (_uiState.value.isDetectingGps) return
     val ctx = getApplication<Application>()
-    val granted =
+    val fineGranted =
+      ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_FINE_LOCATION) ==
+        PackageManager.PERMISSION_GRANTED
+    val coarseGranted =
       ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_COARSE_LOCATION) ==
         PackageManager.PERMISSION_GRANTED
-    if (!granted) {
-      postMessage("يرجى السماح بصلاحية الموقع لتحديد مدينتك عبر GPS")
+    if (!fineGranted && !coarseGranted) {
+      postMessage("يرجى السماح بصلاحية الموقع الدقيق (GPS) لتحديد مكانك بدقة")
       return
     }
     val lm = ctx.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
     if (lm == null || !LocationManagerCompat.isLocationEnabled(lm)) {
-      postMessage("خدمة الموقع (GPS) غير مفعلة في الهاتف — يرجى تفعيلها من الإعدادات")
+      postMessage("خدمة الموقع (GPS) غير مفعلة في الهاتف — يرجى تفعيلها من شريط الإعدادات السريعة")
       return
     }
 
     viewModelScope.launch {
       _uiState.update { it.copy(isDetectingGps = true) }
       try {
-        val location = resolveBestGpsLocation(ctx, lm)
+        val location = resolveBestGpsLocation(ctx, lm, fineGranted)
         if (location == null) {
-          postMessage("تعذر التقاط إشارة GPS حالياً — تأكد من تفعيل الموقع أو اختر مدينتك من القائمة")
+          postMessage("تعذر التقاط إشارة GPS حالياً — تأكد من تفعيل الموقع أو حاول في مكان مفتوح")
           return@launch
         }
 
@@ -229,7 +297,17 @@ class NoorViewModel(application: Application) : AndroidViewModel(application) {
           recommendedMethod = nearest.defaultMethod,
         )
         WidgetRefresher.refreshAll(ctx)
-        postMessage("تم تحديد موقعك عبر GPS: $displayName")
+        val accMeters = location.accuracy.roundToInt().coerceAtLeast(1)
+        postMessage(
+          String.format(
+            Locale.US,
+            "تم تحديد موقعك بدقة GPS: %s (%.4f°, %.4f° • دقة ±%dم)",
+            displayName,
+            location.latitude,
+            location.longitude,
+            accMeters,
+          )
+        )
       } finally {
         _uiState.update { it.copy(isDetectingGps = false) }
       }
@@ -240,55 +318,55 @@ class NoorViewModel(application: Application) : AndroidViewModel(application) {
   private suspend fun resolveBestGpsLocation(
     ctx: Context,
     lm: LocationManager,
-  ): Location? {
+    hasFinePermission: Boolean,
+  ): Location? = coroutineScope {
     val enabledProviders = lm.getProviders(true)
     val nowMs = System.currentTimeMillis()
-    var bestCached: Location? = null
-    for (provider in enabledProviders) {
-      val loc = runCatching { lm.getLastKnownLocation(provider) }.getOrNull() ?: continue
-      val ageMs = nowMs - loc.time
-      if (ageMs <= 15 * 60 * 1000L) {
-        if (bestCached == null || loc.accuracy < bestCached.accuracy) {
-          bestCached = loc
-        }
+
+    // Only accept a very recent (<= 45s), high-accuracy (<= 35m) hardware GPS fix immediately
+    if (hasFinePermission && enabledProviders.contains(LocationManager.GPS_PROVIDER)) {
+      val recentGps = runCatching { lm.getLastKnownLocation(LocationManager.GPS_PROVIDER) }.getOrNull()
+      if (recentGps != null && (nowMs - recentGps.time) <= 45_000L && recentGps.accuracy <= 35f) {
+        return@coroutineScope recentGps
       }
     }
-    if (bestCached != null) return bestCached
 
-    val priorityOrder =
-      buildList {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && enabledProviders.contains(LocationManager.FUSED_PROVIDER)) {
-          add(LocationManager.FUSED_PROVIDER)
-        }
-        if (enabledProviders.contains(LocationManager.NETWORK_PROVIDER)) add(LocationManager.NETWORK_PROVIDER)
-        if (enabledProviders.contains(LocationManager.GPS_PROVIDER)) add(LocationManager.GPS_PROVIDER)
-        enabledProviders.filterNot { it in this }.forEach { add(it) }
+    val gpsDeferred =
+      if (hasFinePermission && enabledProviders.contains(LocationManager.GPS_PROVIDER)) {
+        async { requestFreshProviderFix(ctx, lm, LocationManager.GPS_PROVIDER, 11_000L) }
+      } else {
+        null
       }
 
-    for (provider in priorityOrder) {
-      val fresh =
-        withTimeoutOrNull(7000L) {
-          suspendCancellableCoroutine<Location?> { cont ->
-            val signal = CancellationSignal()
-            cont.invokeOnCancellation { signal.cancel() }
-            try {
-              LocationManagerCompat.getCurrentLocation(
-                lm,
-                provider,
-                signal,
-                ContextCompat.getMainExecutor(ctx),
-              ) { loc ->
-                if (cont.isActive) cont.resume(loc)
-              }
-            } catch (_: Throwable) {
-              if (cont.isActive) cont.resume(null)
-            }
-          }
-        }
-      if (fresh != null) return fresh
-    }
+    val secondaryProvider =
+      when {
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+          enabledProviders.contains(LocationManager.FUSED_PROVIDER) -> LocationManager.FUSED_PROVIDER
+        enabledProviders.contains(LocationManager.NETWORK_PROVIDER) -> LocationManager.NETWORK_PROVIDER
+        else -> enabledProviders.firstOrNull { it != LocationManager.GPS_PROVIDER }
+      }
 
-    // Fallback to any older lastKnownLocation if active fix timed out
+    val secondaryDeferred =
+      if (secondaryProvider != null) {
+        async { requestFreshProviderFix(ctx, lm, secondaryProvider, 6_000L) }
+      } else {
+        null
+      }
+
+    val gpsFix = gpsDeferred?.await()
+    val secondaryFix = secondaryDeferred?.await()
+
+    val bestFresh =
+      when {
+        gpsFix != null && secondaryFix != null ->
+          if (gpsFix.accuracy <= secondaryFix.accuracy + 25f) gpsFix else secondaryFix
+        gpsFix != null -> gpsFix
+        secondaryFix != null -> secondaryFix
+        else -> null
+      }
+    if (bestFresh != null) return@coroutineScope bestFresh
+
+    // Last-resort fallback to newest cached fix if active hardware fix timed out
     var fallback: Location? = null
     for (provider in enabledProviders) {
       val loc = runCatching { lm.getLastKnownLocation(provider) }.getOrNull() ?: continue
@@ -296,8 +374,34 @@ class NoorViewModel(application: Application) : AndroidViewModel(application) {
         fallback = loc
       }
     }
-    return fallback
+    return@coroutineScope fallback
   }
+
+  @Suppress("MissingPermission")
+  private suspend fun requestFreshProviderFix(
+    ctx: Context,
+    lm: LocationManager,
+    provider: String,
+    timeoutMs: Long,
+  ): Location? =
+    withTimeoutOrNull(timeoutMs) {
+      suspendCancellableCoroutine<Location?> { cont ->
+        val signal = CancellationSignal()
+        cont.invokeOnCancellation { signal.cancel() }
+        try {
+          LocationManagerCompat.getCurrentLocation(
+            lm,
+            provider,
+            signal,
+            ContextCompat.getMainExecutor(ctx),
+          ) { loc ->
+            if (cont.isActive) cont.resume(loc)
+          }
+        } catch (_: Throwable) {
+          if (cont.isActive) cont.resume(null)
+        }
+      }
+    }
 
   private suspend fun resolveCityNameOfflineOrGeocoder(
     ctx: Context,
@@ -310,8 +414,15 @@ class NoorViewModel(application: Application) : AndroidViewModel(application) {
         val geocoder = Geocoder(ctx, Locale.forLanguageTag("ar"))
         @Suppress("DEPRECATION")
         val results = geocoder.getFromLocation(lat, lng, 1)
-        val addr = results?.firstOrNull()
-        addr?.locality ?: addr?.subAdminArea ?: addr?.adminArea
+        val addr = results?.firstOrNull() ?: return@runCatching null
+        val sub = addr.subLocality?.takeIf { it.isNotBlank() }
+        val city = (addr.locality ?: addr.subAdminArea ?: addr.adminArea)?.takeIf { it.isNotBlank() }
+        when {
+          sub != null && city != null && !city.contains(sub) -> "$sub، $city"
+          city != null -> city
+          sub != null -> sub
+          else -> null
+        }
       }.getOrNull()?.takeIf { it.isNotBlank() }
     }
 
@@ -484,6 +595,7 @@ class NoorViewModel(application: Application) : AndroidViewModel(application) {
         HomeWidgetKind.DHIKR -> ComponentName(ctx, DhikrWidgetReceiver::class.java)
         HomeWidgetKind.TASBIH -> ComponentName(ctx, TasbihWidgetReceiver::class.java)
         HomeWidgetKind.CLOCK -> ComponentName(ctx, ClockWidgetProvider::class.java)
+        HomeWidgetKind.CUSTOM_TEXT -> ComponentName(ctx, CustomTextWidgetReceiver::class.java)
       }
     val requested = manager.requestPinAppWidget(component, null, null)
     if (requested) {
